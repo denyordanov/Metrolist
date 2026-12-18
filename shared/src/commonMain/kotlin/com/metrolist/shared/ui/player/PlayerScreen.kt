@@ -261,6 +261,7 @@ import com.metrolist.shared.ui.components.rememberBottomSheetState
 import com.metrolist.shared.ui.components.rememberTrackMarquee
 import com.metrolist.shared.ui.components.sheetBackContent
 import com.metrolist.shared.ui.components.usesAdaptiveMonochromePlayerControls
+import com.metrolist.shared.ui.halftone.HalftonePlayer
 import com.metrolist.shared.ui.haptics.HapticEvent
 import com.metrolist.shared.ui.haptics.rememberMetrolistHaptics
 import com.metrolist.shared.ui.icons.MetrolistIcons
@@ -2034,6 +2035,20 @@ fun PlayerScreen(
                                     overlayControls = landscapeOverlayControls,
                                 )
                             }
+                        } else if (Settings.shared.halftonePlayer && !isTv && !uiState.isLyricsVisible && !shouldPresentMusicVideo) {
+                            HalftonePlayer(
+                                viewModel = viewModel,
+                                artwork = trackPresentation.artwork.bitmap,
+                                reveal = { bottomSheetState.progress },
+                                active = playerContentState.isActive,
+                                isPlaying = isPlaying,
+                                isLoading = isPlaybackLoading,
+                                bottomPadding = queueCollapsedBound - navigationBarBottomPadding,
+                                onCollapse = onClose,
+                                onNavigateToArtist = onNavigateToArtist,
+                                onToggleLike = toggleDisplayedLike,
+                                onShowLyrics = { viewModel.setLyricsVisible(true) },
+                            )
                         } else {
                             // Split-screen windows can be shorter than the controls; scroll instead of overlapping them.
                             val portraitScroll = rememberScrollState()

@@ -115,6 +115,7 @@ import com.metrolist.shared.constants.GitHubNTransformConfigUrlKey
 import com.metrolist.shared.constants.GitHubNTransformEnabledKey
 import com.metrolist.shared.constants.GlobalLyricsOffsetMsKey
 import com.metrolist.shared.constants.GridItemSizeKey
+import com.metrolist.shared.constants.HalftonePlayerKey
 import com.metrolist.shared.constants.HasNewUploadsKey
 import com.metrolist.shared.constants.HiddenHomeItemsJsonKey
 import com.metrolist.shared.constants.HiddenHomeUndoHintShownKey
@@ -822,6 +823,7 @@ class Settings(
     var swipeToRemoveFromQueue by preference(SwipeToRemoveFromQueueKey, false)
     var autoLoadMore by preference(true)
     var classicRecommendations by preference(ClassicRecommendationsKey, false)
+    var halftonePlayer by preference(HalftonePlayerKey, true)
     val useLocalHomeRecommendations: Boolean
         get() = classicRecommendations || !hasSupportedYouTubeAuthCookie(innerTubeCookie)
 
