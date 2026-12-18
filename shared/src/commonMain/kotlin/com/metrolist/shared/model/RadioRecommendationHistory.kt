@@ -20,6 +20,7 @@ class RadioRecommendationHistory {
         filter: (List<SongItem>) -> List<SongItem>,
         isCurrent: () -> Boolean,
         loadMore: suspend (String) -> RadioQueuePage,
+        rank: suspend (List<SongItem>) -> List<SongItem> = { varyRadioRecommendations(it, classic = false) },
     ): RadioQueuePage? {
         if (classic) {
             // Classic (13.x) behaviour: keep YouTube's own order and don't skip songs recommended before.
@@ -63,7 +64,7 @@ class RadioRecommendationHistory {
             val fresh = eligible.filterNot { it.id in previous }
             continuation = page.continuation?.takeIf(seenContinuations::add)
             if (fresh.isNotEmpty()) {
-                return firstPage.copy(songs = varyRadioRecommendations(fresh, classic), continuation = continuation)
+                return firstPage.copy(songs = rank(fresh), continuation = continuation)
             }
             if (fallback.isEmpty()) fallback = eligible
             if (fallback.isNotEmpty()) repeatedPages++
@@ -81,7 +82,7 @@ class RadioRecommendationHistory {
         currentCoroutineContext().ensureActive()
         if (!isCurrent()) return null
         return firstPage.copy(
-            songs = varyRadioRecommendations(filter(fallback), classic).sortedBy { previous[it.id] ?: -1 },
+            songs = rank(filter(fallback)).sortedBy { previous[it.id] ?: -1 },
             continuation = continuation,
         )
     }

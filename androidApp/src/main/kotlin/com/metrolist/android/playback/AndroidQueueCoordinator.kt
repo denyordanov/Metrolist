@@ -11,6 +11,7 @@ import com.metrolist.shared.api.PlaylistPage
 import com.metrolist.shared.api.shouldLoadPlaylistPage
 import com.metrolist.shared.cast.CastState
 import com.metrolist.shared.cast.forQueueEntry
+import com.metrolist.shared.db.MusicDatabase
 import com.metrolist.shared.deviceconnect.DcPlaybackAction
 import com.metrolist.shared.deviceconnect.DcPlaybackCommand
 import com.metrolist.shared.deviceconnect.DcRepeatMode
@@ -18,10 +19,12 @@ import com.metrolist.shared.model.RadioQueueChip
 import com.metrolist.shared.model.RadioQueuePage
 import com.metrolist.shared.model.RadioRecommendationHistory
 import com.metrolist.shared.model.SongItem
+import com.metrolist.shared.model.TasteRanker
 import com.metrolist.shared.model.buildRadioQueueRecommendations
 import com.metrolist.shared.model.isPodcast
 import com.metrolist.shared.model.isVideoSong
 import com.metrolist.shared.model.selectRadioQueueChip
+import com.metrolist.shared.model.varyRadioRecommendations
 import com.metrolist.shared.playback.MusicQueue
 import com.metrolist.shared.playback.MusicQueueSnapshot
 import com.metrolist.shared.playback.PlaybackSeekSource
@@ -51,6 +54,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.koin.core.component.KoinComponent
+import org.koin.core.component.inject
 import timber.log.Timber
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.milliseconds
@@ -66,7 +71,7 @@ internal class AndroidQueueCoordinator(
     private val onVideoSelected: (SongItem) -> Unit = {},
     private val castState: () -> CastState = { CastState() },
     private val onRemotePlay: () -> Unit = {},
-) {
+) : KoinComponent {
     companion object {
         private const val TAG = "MusicService"
         private const val MAX_RADIO_CONTINUATION_PAGES = 10
@@ -104,6 +109,7 @@ internal class AndroidQueueCoordinator(
     val explicitRadioQueue: Boolean get() = isExplicitRadioQueue
     private val queuedSongIds = linkedSetOf<String>()
     private val recommendationHistory = RadioRecommendationHistory()
+    private val database: MusicDatabase by inject()
     private val queueSessionLock = Any()
 
     @Volatile
@@ -823,7 +829,25 @@ internal class AndroidQueueCoordinator(
                     withContext(Dispatchers.IO) { GlobalYouTubeRepository.instance.continueRadioQueue(token) }
                 }
             },
+            rank = ::rankByTaste,
         )
+
+    private suspend fun rankByTaste(songs: List<SongItem>): List<SongItem> =
+        try {
+            withContext(Dispatchers.IO) {
+                val songIds = songs.map(SongItem::id)
+                val artistIds = songs.flatMap { song -> song.artists.mapNotNull { it.id } }.distinct()
+                val songStats = database.dao().songTasteStats(songIds).associateBy { it.id }
+                val artistStats =
+                    if (artistIds.isEmpty()) emptyMap() else database.dao().artistTasteStats(artistIds).associateBy { it.id }
+                TasteRanker.rank(songs, songStats, artistStats)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Timber.tag(TAG).w(error, "Taste ranking failed, using default order")
+            varyRadioRecommendations(songs, classic = false)
+        }
 
     private fun canBootstrapRecommendations(): Boolean =
         recommendationLockedSessionId != queueSessionId &&

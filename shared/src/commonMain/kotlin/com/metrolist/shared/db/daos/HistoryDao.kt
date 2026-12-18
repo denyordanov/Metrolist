@@ -20,6 +20,7 @@ import com.metrolist.shared.db.HistoryStatGroup
 import com.metrolist.shared.db.HistorySyncRow
 import com.metrolist.shared.db.HistoryTotals
 import com.metrolist.shared.db.LastPlay
+import com.metrolist.shared.db.TasteStat
 import com.metrolist.shared.db.entities.Event
 import com.metrolist.shared.db.entities.EventWithSong
 import com.metrolist.shared.db.entities.HistoryProvenance
@@ -37,6 +38,31 @@ interface HistoryDao {
 
     @Query("SELECT DISTINCT songId FROM event WHERE songId IN (:ids)")
     suspend fun playedSongIds(ids: List<String>): List<String>
+
+    // A play counts as a skip when it lasted under 30 s or under 35% of the song.
+    @Query(
+        """
+        SELECT e.songId AS id, COUNT(*) AS plays,
+               SUM(CASE WHEN e.playTime < 30000 OR (s.duration > 0 AND e.playTime < s.duration * 350) THEN 1 ELSE 0 END) AS skips
+        FROM event e JOIN song s ON s.id = e.songId
+        WHERE e.playTimeKnown = 1 AND e.songId IN (:ids)
+        GROUP BY e.songId
+        """,
+    )
+    suspend fun songTasteStats(ids: List<String>): List<TasteStat>
+
+    @Query(
+        """
+        SELECT m.artistId AS id, COUNT(*) AS plays,
+               SUM(CASE WHEN e.playTime < 30000 OR (s.duration > 0 AND e.playTime < s.duration * 350) THEN 1 ELSE 0 END) AS skips
+        FROM event e
+        JOIN song s ON s.id = e.songId
+        JOIN song_artist_map m ON m.songId = e.songId
+        WHERE e.playTimeKnown = 1 AND m.artistId IN (:artistIds)
+        GROUP BY m.artistId
+        """,
+    )
+    suspend fun artistTasteStats(artistIds: List<String>): List<TasteStat>
 
     @Query("DELETE FROM history_stat_exclusion")
     suspend fun clearHistoryStatExclusions()
