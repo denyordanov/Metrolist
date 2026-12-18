@@ -1,8 +1,5 @@
 package com.metrolist.shared.ui.halftone
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -10,11 +7,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
@@ -22,6 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
@@ -29,55 +27,15 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.metrolist.shared.playback.AudioLevels
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.withContext
-import kotlin.math.ceil
-import kotlin.math.cos
+import kotlin.math.abs
 import kotlin.math.exp
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
-
-/** A cover reduced to a grid: dot size per cell from brightness, dot colour from the cell. */
-internal class HalftoneSample(
-    val cols: Int,
-    val radii: FloatArray,
-    val colors: Array<Color>,
-)
-
-internal fun ImageBitmap.toHalftoneSample(cols: Int): HalftoneSample {
-    // Centre-crop to a square so non-square covers keep their proportions.
-    val side = min(width, height)
-    val target = ImageBitmap(cols, cols)
-    CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(target), Size(cols.toFloat(), cols.toFloat())) {
-        drawImage(
-            this@toHalftoneSample,
-            srcOffset = IntOffset((width - side) / 2, (height - side) / 2),
-            srcSize = IntSize(side, side),
-            dstSize = IntSize(cols, cols),
-            filterQuality = FilterQuality.High,
-        )
-    }
-    val pixels = IntArray(cols * cols).also { target.readPixels(it) }
-    val radii = FloatArray(pixels.size)
-    val colors =
-        Array(pixels.size) { i ->
-            val p = pixels[i]
-            val r = (p shr 16 and 0xFF) / 255f
-            val g = (p shr 8 and 0xFF) / 255f
-            val b = (p and 0xFF) / 255f
-            val luminance = 0.2126f * r + 0.7152f * g + 0.0722f * b
-            // Dot area follows brightness, so the radius follows its square root.
-            radii[i] = (sqrt(luminance) * 1.08f).coerceIn(0f, 1f)
-            // Lift dark colours a little so small dots stay visible on pure black.
-            Color(lift(r), lift(g), lift(b))
-        }
-    return HalftoneSample(cols, radii, colors)
-}
-
-private fun lift(channel: Float) = 0.12f + channel * 0.88f
+import kotlin.random.Random
 
 /** Smoothed audio levels and a running clock for one animated halftone surface. */
 @Stable
@@ -115,89 +73,153 @@ internal fun rememberHalftoneMotion(active: Boolean): HalftoneMotion {
 }
 
 /**
- * The cover drawn as coloured dots. A new cover re-forms dot by dot in a diagonal wave,
- * running left to right for the next song and right to left for the previous one.
+ * The brightest, most saturated colour of a cover, lifted so it reads on pure black.
+ * Grey covers give a soft white.
  */
-@Composable
-internal fun HalftoneCover(
-    bitmap: ImageBitmap?,
-    motion: HalftoneMotion,
-    forward: Boolean,
-    modifier: Modifier = Modifier,
-    cols: Int = 44,
-) {
-    var from by remember { mutableStateOf<HalftoneSample?>(null) }
-    var to by remember { mutableStateOf<HalftoneSample?>(null) }
-    val morph = remember { Animatable(1f) }
-    LaunchedEffect(bitmap, cols) {
-        val image = bitmap ?: return@LaunchedEffect
-        val sample = withContext(Dispatchers.Default) { runCatching { image.toHalftoneSample(cols) }.getOrNull() } ?: return@LaunchedEffect
-        from = to
-        to = sample
-        morph.snapTo(0f)
-        morph.animateTo(1f, tween(durationMillis = 900, easing = FastOutSlowInEasing))
+internal fun ImageBitmap.auraColor(): Color {
+    val n = 16
+    val side = min(width, height)
+    val target = ImageBitmap(n, n)
+    CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(target), Size(n.toFloat(), n.toFloat())) {
+        drawImage(
+            this@auraColor,
+            srcOffset = IntOffset((width - side) / 2, (height - side) / 2),
+            srcSize = IntSize(side, side),
+            dstSize = IntSize(n, n),
+            filterQuality = FilterQuality.Medium,
+        )
     }
-    Canvas(modifier) {
-        val target = to ?: return@Canvas
-        val previous = from
-        val progress = morph.value
-        val pulse = 1f + motion.bass * 0.14f
-        val n = target.cols
-        val cell = size.width / n
-        val spread = 0.8f
-        for (y in 0 until n) {
-            for (x in 0 until n) {
-                val i = y * n + x
-                val column = if (forward) x else n - 1 - x
-                val delay = (column + y) / (2f * (n - 1))
-                val t = smooth(((progress * (1f + spread)) - delay * spread).coerceIn(0f, 1f))
-                val startRadius = previous?.radii?.getOrNull(i) ?: 0f
-                val radius = (startRadius + (target.radii[i] - startRadius) * t) * cell * 0.5f * pulse
-                if (radius < 0.35f) continue
-                val color = previous?.colors?.getOrNull(i)?.let { lerp(it, target.colors[i], t) } ?: target.colors[i].copy(alpha = t)
-                drawCircle(color, radius, Offset((x + 0.5f) * cell, (y + 0.5f) * cell))
-            }
+    val pixels = IntArray(n * n).also { target.readPixels(it) }
+    var r = 0.0
+    var g = 0.0
+    var b = 0.0
+    var weight = 0.0
+    for (p in pixels) {
+        val pr = (p shr 16 and 0xFF) / 255.0
+        val pg = (p shr 8 and 0xFF) / 255.0
+        val pb = (p and 0xFF) / 255.0
+        val high = max(pr, max(pg, pb))
+        val low = min(pr, min(pg, pb))
+        val saturation = if (high > 0) (high - low) / high else 0.0
+        val w = (saturation * saturation + 0.02) * high
+        r += pr * w
+        g += pg * w
+        b += pb * w
+        weight += w
+    }
+    if (weight <= 0) return AuraFallback
+    var cr = r / weight
+    var cg = g / weight
+    var cb = b / weight
+    // Push the brightest channel to near full so the aura glows instead of looking muddy.
+    val peak = max(cr, max(cg, cb)).coerceAtLeast(0.01)
+    val boost = 0.95 / peak
+    cr = (cr * boost).coerceAtMost(1.0)
+    cg = (cg * boost).coerceAtMost(1.0)
+    cb = (cb * boost).coerceAtMost(1.0)
+    return Color(cr.toFloat(), cg.toFloat(), cb.toFloat())
+}
+
+internal val AuraFallback = Color(0xFFE8E8E8)
+
+/**
+ * Dots that radiate from the edges of the composable it is applied to, in [color],
+ * reaching further and growing on each bass hit. Draws outside the bounds.
+ */
+internal fun Modifier.halftoneAura(
+    motion: HalftoneMotion,
+    color: () -> Color,
+    visible: () -> Float,
+): Modifier =
+    drawBehind {
+        val alphaScale = visible().coerceIn(0f, 1f)
+        if (alphaScale <= 0f) return@drawBehind
+        drawAura(motion.bass, motion.seconds, color(), alphaScale)
+    }
+
+private fun DrawScope.drawAura(
+    bass: Float,
+    seconds: Float,
+    color: Color,
+    alphaScale: Float,
+) {
+    val spacing = 7.dp.toPx()
+    val reach = 20.dp.toPx() + bass * 24.dp.toPx()
+    val extent = 54.dp.toPx()
+    val left = -extent
+    val top = -extent
+    val cols = ((size.width + extent * 2) / spacing).toInt() + 1
+    val rows = ((size.height + extent * 2) / spacing).toInt() + 1
+    for (row in 0 until rows) {
+        val y = top + row * spacing
+        for (col in 0 until cols) {
+            val x = left + col * spacing
+            // Distance from the cover rectangle; dots under the cover are skipped.
+            val dx = max(max(-x, x - size.width), 0f)
+            val dy = max(max(-y, y - size.height), 0f)
+            if (dx == 0f && dy == 0f) continue
+            val distance = sqrt(dx * dx + dy * dy)
+            if (distance > reach * 2.6f) continue
+            val shimmer = 0.85f + 0.15f * sin(col * 0.7f + row * 0.5f + seconds * 2f)
+            val strength = exp(-distance / reach) * (0.55f + bass * 0.6f) * shimmer
+            val radius = spacing * 0.42f * strength.coerceAtMost(1f)
+            if (radius < 0.5f) continue
+            drawCircle(color.copy(alpha = (strength * alphaScale).coerceIn(0f, 1f)), radius, Offset(x, y))
         }
     }
 }
 
+/** A stable pseudo waveform for a song, so each track gets its own shape. */
+internal fun dotWaveform(
+    seed: String,
+    columns: Int,
+): FloatArray {
+    val random = Random(seed.hashCode())
+    val raw = FloatArray(columns) { 0.25f + random.nextFloat() * 0.75f }
+    // Smooth neighbours so it reads as a waveform rather than noise.
+    return FloatArray(columns) { i ->
+        val a = raw[(i - 1).coerceAtLeast(0)]
+        val b = raw[i]
+        val c = raw[(i + 1).coerceAtMost(columns - 1)]
+        (a + b * 2f + c) / 4f
+    }
+}
+
 /**
- * Grey dots over the whole player. They drift slowly and swell outwards from [focus]
- * (a fraction of the size) on each bass hit.
+ * Progress drawn as columns of dots: played part bright, the rest dim, and a bloom around the
+ * playhead that swells with the bass in [accent].
  */
-@Composable
-internal fun HalftoneField(
-    motion: HalftoneMotion,
-    reveal: () -> Float,
-    modifier: Modifier = Modifier,
-    focus: Offset = Offset(0.5f, 0.32f),
+internal fun DrawScope.drawDotWaveform(
+    levels: FloatArray,
+    fraction: Float,
+    bass: Float,
+    accent: Color,
+    played: Color,
+    unplayed: Color,
 ) {
-    Canvas(modifier) {
-        val visible = reveal().coerceIn(0f, 1f)
-        if (visible <= 0f) return@Canvas
-        val spacing = 12.dp.toPx()
-        val cols = ceil(size.width / spacing).toInt() + 1
-        val rows = ceil(size.height / spacing).toInt() + 1
-        val time = motion.seconds
-        val bass = motion.bass
-        val center = Offset(size.width * focus.x, size.height * focus.y)
-        val reach = size.width * 0.75f
-        for (row in 0 until rows) {
-            val py = row * spacing
-            // Fade towards the bottom, where the text and controls sit.
-            val fade = 1f - smooth(((py / size.height) - 0.45f) / 0.45f).coerceIn(0f, 1f) * 0.75f
-            for (col in 0 until cols) {
-                val px = col * spacing + if (row % 2 == 0) 0f else spacing / 2f
-                val drift = 0.16f + 0.1f * sin(col * 0.33f + time * 0.5f) * cos(row * 0.27f - time * 0.37f)
-                val dx = (px - center.x) / reach
-                val dy = (py - center.y) / reach
-                val distance = sqrt(dx * dx + dy * dy)
-                val wave = bass * (0.25f + 1.1f * exp(-distance * 2.4f))
-                val radius = spacing * 0.5f * (drift + wave).coerceIn(0f, 0.92f) * visible
-                if (radius < 0.4f) continue
-                val alpha = (0.18f + wave * 0.3f).coerceAtMost(0.55f) * fade * visible
-                drawCircle(FieldGrey.copy(alpha = alpha), radius, Offset(px, py))
-            }
+    val columns = levels.size
+    if (columns == 0) return
+    val step = size.width / columns
+    val dot = 1.1.dp.toPx()
+    val gap = 3.4.dp.toPx()
+    val maxDots = ((size.height / 2) / gap).toInt().coerceAtLeast(1)
+    val centerY = size.height / 2
+    val head = fraction * columns
+    for (i in 0 until columns) {
+        val x = (i + 0.5f) * step
+        val near = abs(i - head)
+        val bloom = if (near < 8f) (1f - near / 8f) * (0.35f + bass * 0.9f) else 0f
+        val level = (levels[i] * 0.55f + bloom).coerceAtMost(1f)
+        val count = (level * maxDots).toInt().coerceAtLeast(0)
+        val isPlayed = i < head
+        val base = if (isPlayed) played else unplayed
+        val color = if (bloom > 0f) lerp(base, accent, (bloom * 1.2f).coerceAtMost(1f)) else base
+        drawCircle(color, dot, Offset(x, centerY))
+        for (k in 1..count) {
+            val fade = 1f - k.toFloat() / (count + 1) * 0.6f
+            val c = color.copy(alpha = color.alpha * fade)
+            drawCircle(c, dot, Offset(x, centerY - k * gap))
+            drawCircle(c, dot, Offset(x, centerY + k * gap))
         }
     }
 }
@@ -219,7 +241,3 @@ internal fun HalftoneLoader(
         }
     }
 }
-
-private fun smooth(t: Float) = t * t * (3f - 2f * t)
-
-private val FieldGrey = Color(0xFF9A9A9A)

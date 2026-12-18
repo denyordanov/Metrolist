@@ -262,6 +262,8 @@ import com.metrolist.shared.ui.components.rememberTrackMarquee
 import com.metrolist.shared.ui.components.sheetBackContent
 import com.metrolist.shared.ui.components.usesAdaptiveMonochromePlayerControls
 import com.metrolist.shared.ui.halftone.HalftonePlayer
+import com.metrolist.shared.ui.halftone.HalftoneQueueHandle
+import com.metrolist.shared.ui.halftone.HalftoneQueueHandleHeight
 import com.metrolist.shared.ui.haptics.HapticEvent
 import com.metrolist.shared.ui.haptics.rememberMetrolistHaptics
 import com.metrolist.shared.ui.icons.MetrolistIcons
@@ -973,6 +975,7 @@ fun PlayerScreen(
     SideEffect { onLyricsVisibleChange(uiState.isLyricsVisible) }
 
     val platform = LocalPlayerPlatform.current
+    val addToPlaylist = platform.rememberPlaylistAdder()
     val playerConnection = LocalPlayerSession.current
     val isReconnecting by playerConnection?.isReconnecting?.collectWhilePlayerActive(isPlayerContentVisible && isScreenVisible)
         ?: remember { mutableStateOf(false) }
@@ -1419,9 +1422,12 @@ fun PlayerScreen(
                 )
             // Without the TV drag handle, the bottom controls with the moved actions fit the plain peek height.
             val usesCompactQueuePeek = playerActionsAtBottom && !isTv
+            val useHalftonePlayer =
+                Settings.shared.halftonePlayer && !isTv && !useLandscapeLayout && !uiState.isLyricsVisible && !shouldPresentMusicVideo
             val queueCollapsedBound =
                 when {
                     useLandscapeLayout -> 0.dp
+                    useHalftonePlayer -> HalftoneQueueHandleHeight + navigationBarBottomPadding
                     usesCompactQueuePeek -> QueuePeekHeight + navigationBarBottomPadding
                     else -> QueuePeekHeight + 16.dp + navigationBarBottomPadding
                 } + 1.dp
@@ -2035,7 +2041,7 @@ fun PlayerScreen(
                                     overlayControls = landscapeOverlayControls,
                                 )
                             }
-                        } else if (Settings.shared.halftonePlayer && !isTv && !uiState.isLyricsVisible && !shouldPresentMusicVideo) {
+                        } else if (useHalftonePlayer) {
                             HalftonePlayer(
                                 viewModel = viewModel,
                                 artwork = trackPresentation.artwork.bitmap,
@@ -2043,10 +2049,11 @@ fun PlayerScreen(
                                 active = playerContentState.isActive,
                                 isPlaying = isPlaying,
                                 isLoading = isPlaybackLoading,
-                                bottomPadding = queueCollapsedBound - navigationBarBottomPadding,
+                                bottomPadding = HalftoneQueueHandleHeight,
                                 onCollapse = onClose,
                                 onNavigateToArtist = onNavigateToArtist,
                                 onToggleLike = toggleDisplayedLike,
+                                onAddToPlaylist = { if (displaysPlayingSong) currentSong?.let { addToPlaylist(listOf(it.toSongItem())) } },
                                 onShowLyrics = { viewModel.setLyricsVisible(true) },
                             )
                         } else {
@@ -3243,7 +3250,13 @@ fun PlayerScreen(
                                 collapsedContent = {
                                     // The collapsed bar sits on the player backdrop, not the sheet surface.
                                     PlayerControlColors(darkBackdrop = playerColorScheme.surface.luminance() < 0.5f) {
-                                        if (playerType == PlayerType.CLASSIC) {
+                                        if (useHalftonePlayer) {
+                                            HalftoneQueueHandle(
+                                                nextTitle = uiState.queueItems.getOrNull(uiState.currentQueueIndex + 1)?.title,
+                                                onOpen = ::openQueueSheet,
+                                                modifier = Modifier.padding(bottom = navigationBarBottomPadding),
+                                            )
+                                        } else if (playerType == PlayerType.CLASSIC) {
                                             VintageClassicBottomBar(
                                                 queueText = stringResource(Res.string.queue),
                                                 sleepTimerText = stringResource(Res.string.sleep_timer),

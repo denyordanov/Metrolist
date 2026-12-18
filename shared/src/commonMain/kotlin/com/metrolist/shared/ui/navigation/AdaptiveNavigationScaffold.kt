@@ -95,6 +95,7 @@ import com.metrolist.shared.constants.WideNavigationRailExpandedWidth
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.drag_to_reorder_x
 import com.metrolist.shared.generated.resources.expand_sidebar
+import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.ui.haptics.HapticEvent
 import com.metrolist.shared.ui.haptics.rememberMetrolistHaptics
 import com.metrolist.shared.ui.icons.MetrolistIcons
@@ -318,6 +319,8 @@ fun <T> AdaptiveNavigationScaffold(
     content: @Composable () -> Unit,
 ) {
     val visibleItems = if (isEditing) items else items.filter { it.visible }
+    // The halftone look keeps the bar to icons alone.
+    val iconOnlyLabels = Settings.shared.halftonePlayer
     val navigationItems: @Composable () -> Unit = {
         visibleItems.forEach { item ->
             val selected = item.key == selectedKey
@@ -335,11 +338,16 @@ fun <T> AdaptiveNavigationScaffold(
                     ) { isSelected ->
                         Icon(
                             imageVector = if (isSelected) item.selectedIcon else item.icon,
-                            contentDescription = null,
+                            contentDescription = if (iconOnlyLabels) item.label else null,
                         )
                     }
                 },
-                label = { Text(item.label, fontFamily = MaterialTheme.typography.labelLarge.fontFamily) },
+                label =
+                    if (iconOnlyLabels) {
+                        null
+                    } else {
+                        { Text(item.label, fontFamily = MaterialTheme.typography.labelLarge.fontFamily) }
+                    },
                 modifier = itemModifier(item.key),
                 navigationSuiteType = navigationSuiteType,
             )

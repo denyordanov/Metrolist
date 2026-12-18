@@ -160,6 +160,7 @@ import com.metrolist.shared.ui.components.sliders.progressAtPixel
 import com.metrolist.shared.ui.components.sliders.progressStepDelayMs
 import com.metrolist.shared.ui.design.expressive.components.ExpressiveMiniPlayer
 import com.metrolist.shared.ui.design.expressive.components.ExpressiveMiniPlayerHeight
+import com.metrolist.shared.ui.halftone.HalftoneMiniPlayer
 import com.metrolist.shared.ui.haptics.HapticEvent
 import com.metrolist.shared.ui.haptics.MetrolistHaptics
 import com.metrolist.shared.ui.haptics.rememberMetrolistHaptics
@@ -211,8 +212,9 @@ fun MiniPlayer(
     val isLive = currentSong?.isLive == true || playbackResource?.isLive == true
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val miniPlayerActive = bottomSheetState?.isCollapsed != false && lifecycleState == Lifecycle.State.RESUMED
-    val isExpressiveMiniPlayer = Settings.shared.miniPlayerType == MiniPlayerType.EXPRESSIVE && !useDesktopLayout
-    val isModern = Settings.shared.miniPlayerType == MiniPlayerType.MODERN && !useDesktopLayout
+    val isHalftoneMiniPlayer = Settings.shared.halftonePlayer && !useDesktopLayout
+    val isExpressiveMiniPlayer = !isHalftoneMiniPlayer && Settings.shared.miniPlayerType == MiniPlayerType.EXPRESSIVE && !useDesktopLayout
+    val isModern = !isHalftoneMiniPlayer && Settings.shared.miniPlayerType == MiniPlayerType.MODERN && !useDesktopLayout
     val expressiveProgressEnabled = isExpressiveMiniPlayer && Settings.shared.showExpressiveMiniPlayerProgress
     val progressActive = miniPlayerActive && (!isExpressiveMiniPlayer || expressiveProgressEnabled) && !useDesktopLayout && !isLive
     var progressWidthPx by remember { mutableIntStateOf(0) }
@@ -380,7 +382,34 @@ fun MiniPlayer(
                     onSkipPrevious = { playerConnection.skipToPreviousTrack() },
                 ),
     ) {
-        if (isExpressiveMiniPlayer) {
+        if (isHalftoneMiniPlayer) {
+            HalftoneMiniPlayer(
+                songId = song.id,
+                title = song.title,
+                artists = song.artists.joinToString(", ") { it.name },
+                thumbnailUrl = song.previewThumbnailUrl,
+                isPlaying = isPlaying,
+                isLoading = isPlaybackLoading && miniPlayerActive,
+                progress = { progress.value },
+                onTogglePlay = {
+                    hapticManager.perform(HapticEvent.PRESS)
+                    if (isListenTogetherGuest) {
+                        playerConnection.setVolume(if (volume > 0.01f) 0f else 1f)
+                    } else {
+                        playerConnection.togglePlayPause()
+                    }
+                },
+                onNext = {
+                    hapticManager.perform(HapticEvent.PRESS)
+                    playerConnection.skipToNext()
+                },
+                onExpand = {
+                    hapticManager.perform(HapticEvent.PRESS)
+                    onExpand()
+                },
+                modifier = Modifier.graphicsLayer { translationX = dragOffset.value.x },
+            )
+        } else if (isExpressiveMiniPlayer) {
             val database: MusicDatabase = koinInject()
             val artist = song.artists.firstOrNull { !it.id.isNullOrBlank() }
             val artistId = artist?.id

@@ -33,6 +33,7 @@ import com.materialkolor.material3.dynamicColorScheme
 import com.materialkolor.score.Score
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.settings.ThemePaletteStyle
+import com.metrolist.shared.ui.halftone.HalftoneColorScheme
 import com.metrolist.shared.ui.haptics.MetrolistHapticsProvider
 import com.metrolist.shared.ui.settings.IosAppearanceProvider
 import com.metrolist.shared.utils.Logger
@@ -96,11 +97,20 @@ fun MetrolistTheme(
     content: @Composable () -> Unit,
 ) {
     val baseColorScheme = colorScheme ?: rememberDynamicColorScheme(seedColor, darkTheme, seedFromArtwork)
-    val darkPlayerColorScheme = playerDarkColorScheme ?: rememberDynamicColorScheme(seedColor, true, seedFromArtwork)
+    val darkPlayerColorScheme =
+        if (Settings.shared.halftonePlayer) {
+            HalftoneColorScheme
+        } else {
+            playerDarkColorScheme
+                ?: rememberDynamicColorScheme(seedColor, true, seedFromArtwork)
+        }
 
+    val halftone = Settings.shared.halftonePlayer
     val colorScheme =
-        remember(baseColorScheme, pureBlack, darkTheme) {
-            if (darkTheme && pureBlack) {
+        remember(baseColorScheme, pureBlack, darkTheme, halftone) {
+            if (halftone) {
+                HalftoneColorScheme
+            } else if (darkTheme && pureBlack) {
                 baseColorScheme.pureBlack()
             } else {
                 baseColorScheme

@@ -2,6 +2,7 @@ package com.metrolist.shared.ui.halftone
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -10,10 +11,13 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -30,11 +34,14 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Icon
@@ -53,11 +60,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -66,17 +73,26 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import com.metrolist.shared.generated.resources.Res
+import com.metrolist.shared.generated.resources.add_to_playlist
+import com.metrolist.shared.generated.resources.lyrics
+import com.metrolist.shared.generated.resources.queue
+import com.metrolist.shared.generated.resources.up_next
+import com.metrolist.shared.ui.haptics.HapticEvent
+import com.metrolist.shared.ui.haptics.rememberMetrolistHaptics
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.utils.formatDuration
 import com.metrolist.shared.viewmodels.PlayerViewModel
+import org.jetbrains.compose.resources.stringResource
 
-private val Ink = Color.White
-private val Dim = Color(0xFF8C8C8C)
-private val Faint = Color(0xFF3A3A3A)
+internal val HalftoneInk = Color.White
+internal val HalftoneDim = Color(0xFF8C8C8C)
+internal val HalftoneFaint = Color(0xFF2E2E2E)
 
 /**
- * Typographic portrait player: black background with drifting grey dots, the cover as
- * coloured halftone, a large title and technical details in mono.
+ * Portrait player: the original cover centred with a bass-driven dot aura in the cover's colour,
+ * a vertical rail of song actions beside it, a typographic title block, a dotted waveform
+ * scrubber and the three transport buttons.
  */
 @Composable
 internal fun HalftonePlayer(
@@ -90,128 +106,229 @@ internal fun HalftonePlayer(
     onCollapse: () -> Unit,
     onNavigateToArtist: (String) -> Unit,
     onToggleLike: () -> Unit,
+    onAddToPlaylist: () -> Unit,
     onShowLyrics: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val position by viewModel.currentPosition.collectAsState()
     val song = uiState.currentSong
     val motion = rememberHalftoneMotion(active)
+    val haptics = rememberMetrolistHaptics()
+    HalftonePlayerLayout(
+        track =
+            song?.let {
+                HalftoneTrack(
+                    id = it.id,
+                    title = it.title,
+                    artists = it.artists.joinToString(", ") { artist -> artist.name },
+                    artistId = it.artists.firstOrNull()?.id,
+                    album = it.album,
+                    explicit = it.isExplicit,
+                    isLiked = it.isLiked,
+                )
+            },
+        queueIndex = uiState.currentQueueIndex,
+        queueSize = uiState.queueItems.size,
+        durationMs = uiState.duration.takeIf { it > 0 } ?: song?.duration ?: 0L,
+        positionMs = { position },
+        artwork = artwork,
+        motion = motion,
+        reveal = reveal,
+        isPlaying = isPlaying,
+        isLoading = isLoading,
+        bottomPadding = bottomPadding,
+        onCollapse = onCollapse,
+        onNavigateToArtist = onNavigateToArtist,
+        onToggleLike = {
+            haptics.toggle(song?.isLiked != true)
+            onToggleLike()
+        },
+        onAddToPlaylist = {
+            haptics.perform(HapticEvent.PRESS)
+            onAddToPlaylist()
+        },
+        onShowLyrics = {
+            haptics.perform(HapticEvent.PRESS)
+            onShowLyrics()
+        },
+        onPrevious = {
+            haptics.perform(HapticEvent.PRESS)
+            viewModel.previous()
+        },
+        onPlayPause = {
+            haptics.perform(HapticEvent.PRESS)
+            viewModel.togglePlayPause()
+        },
+        onNext = {
+            haptics.perform(HapticEvent.PRESS)
+            viewModel.next()
+        },
+        onSeek = viewModel::seekToPosition,
+        modifier = modifier,
+    )
+}
+
+/** What the halftone player shows about the current song. */
+internal data class HalftoneTrack(
+    val id: String,
+    val title: String,
+    val artists: String,
+    val artistId: String?,
+    val album: String?,
+    val explicit: Boolean,
+    val isLiked: Boolean,
+)
+
+@Composable
+internal fun HalftonePlayerLayout(
+    track: HalftoneTrack?,
+    queueIndex: Int,
+    queueSize: Int,
+    durationMs: Long,
+    positionMs: () -> Long,
+    artwork: ImageBitmap?,
+    motion: HalftoneMotion,
+    reveal: () -> Float,
+    isPlaying: Boolean,
+    isLoading: Boolean,
+    bottomPadding: Dp,
+    onCollapse: () -> Unit,
+    onNavigateToArtist: (String) -> Unit,
+    onToggleLike: () -> Unit,
+    onAddToPlaylist: () -> Unit,
+    onShowLyrics: () -> Unit,
+    onPrevious: () -> Unit,
+    onPlayPause: () -> Unit,
+    onNext: () -> Unit,
+    onSeek: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val grotesk = halftoneGrotesk()
     val mono = halftoneMono()
 
     // Remember which way the queue moved so the cover and text animate in that direction.
-    var lastIndex by remember { mutableIntStateOf(uiState.currentQueueIndex) }
+    var lastIndex by remember { mutableIntStateOf(queueIndex) }
     var forward by remember { mutableStateOf(true) }
-    if (uiState.currentQueueIndex != lastIndex) {
-        forward = uiState.currentQueueIndex > lastIndex
-        lastIndex = uiState.currentQueueIndex
+    if (queueIndex != lastIndex) {
+        forward = queueIndex > lastIndex
+        lastIndex = queueIndex
     }
+    val auraTarget = remember(artwork) { artwork?.let { runCatching { it.auraColor() }.getOrNull() } ?: AuraFallback }
+    val aura by animateColorAsState(auraTarget, tween(700), label = "HalftoneAura")
 
     Box(modifier.fillMaxSize().background(Color.Black)) {
-        HalftoneField(motion = motion, reveal = reveal, modifier = Modifier.fillMaxSize())
         Column(
             Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = bottomPadding),
+                .padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = bottomPadding),
         ) {
-            TopBar(
-                index = uiState.currentQueueIndex,
-                total = uiState.queueItems.size,
-                mono = mono,
-                onCollapse = onCollapse,
-                onShowLyrics = onShowLyrics,
-            )
-            Spacer(Modifier.height(20.dp))
-            HalftoneCover(
-                bitmap = artwork,
-                motion = motion,
-                forward = forward,
-                modifier =
-                    Modifier
-                        .fillMaxWidth(0.72f)
-                        .aspectRatio(1f)
-                        .graphicsLayer {
-                            val p = reveal().coerceIn(0f, 1f)
-                            alpha = p * p
-                            val scale = 0.7f + 0.3f * p
-                            scaleX = scale
-                            scaleY = scale
-                            transformOrigin = TransformOrigin(0f, 0f)
-                            translationY = (1f - p) * 160.dp.toPx()
-                        },
-            )
-            Spacer(Modifier.weight(1f))
-            AnimatedContent(
-                targetState = song,
-                contentKey = { it?.id },
-                transitionSpec = { songChange(forward) },
-                label = "HalftoneTitle",
-                modifier =
-                    Modifier.graphicsLayer {
-                        val p = reveal().coerceIn(0f, 1f)
-                        alpha = p
-                        translationY = (1f - p) * 80.dp.toPx()
-                    },
-            ) { shown ->
-                Column {
-                    BasicText(
-                        text = shown?.title.orEmpty(),
-                        style = TextStyle(color = Ink, fontFamily = grotesk, fontWeight = FontWeight.Bold, lineHeight = 1.02.em),
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
-                        autoSize = TextAutoSize.StepBased(minFontSize = 26.sp, maxFontSize = 46.sp, stepSize = 2.sp),
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    val artist = shown?.artists?.firstOrNull()
-                    Text(
-                        text = shown?.artists?.joinToString(", ") { it.name }.orEmpty(),
-                        color = Dim,
-                        fontFamily = grotesk,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 20.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.clickable(enabled = artist?.id != null) { artist?.id?.let(onNavigateToArtist) },
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    TechLine(
-                        album = shown?.album,
-                        durationMs = uiState.duration.takeIf { it > 0 } ?: shown?.duration ?: 0L,
-                        explicit = shown?.isExplicit == true,
-                        mono = mono,
-                    )
-                }
+            TopBar(index = queueIndex, total = queueSize, mono = mono, onCollapse = onCollapse)
+            Spacer(Modifier.weight(0.6f))
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Cover(
+                    artwork = artwork,
+                    forward = forward,
+                    motion = motion,
+                    aura = { aura },
+                    reveal = reveal,
+                    onSwipeNext = onNext,
+                    onSwipePrevious = onPrevious,
+                    modifier = Modifier.fillMaxWidth(COVER_WIDTH_FRACTION),
+                )
             }
-            Spacer(Modifier.height(24.dp))
-            ProgressLine(viewModel = viewModel, durationMs = uiState.duration, mono = mono)
+            Spacer(Modifier.height(44.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                AnimatedContent(
+                    targetState = track,
+                    contentKey = { it?.id },
+                    transitionSpec = { textChange(forward) },
+                    label = "HalftoneTitle",
+                    modifier =
+                        Modifier.weight(1f).graphicsLayer {
+                            val p = reveal().coerceIn(0f, 1f)
+                            alpha = p
+                            translationY = (1f - p) * 60.dp.toPx()
+                        },
+                ) { shown ->
+                    Column(Modifier.fillMaxWidth()) {
+                        BasicText(
+                            text = shown?.title.orEmpty(),
+                            style =
+                                TextStyle(
+                                    color = HalftoneInk,
+                                    fontFamily = grotesk,
+                                    fontWeight = FontWeight.Bold,
+                                    lineHeight = 1.05.em,
+                                    letterSpacing = (-0.02).em,
+                                ),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            autoSize = TextAutoSize.StepBased(minFontSize = 22.sp, maxFontSize = 34.sp, stepSize = 2.sp),
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = shown?.artists.orEmpty(),
+                            color = HalftoneDim,
+                            fontFamily = grotesk,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 17.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.clickable(enabled = shown?.artistId != null) { shown?.artistId?.let(onNavigateToArtist) },
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        TechLine(album = shown?.album, durationMs = durationMs, explicit = shown?.explicit == true, mono = mono)
+                    }
+                }
+                Spacer(Modifier.width(12.dp))
+                SideRail(
+                    isLiked = track?.isLiked == true,
+                    onLike = onToggleLike,
+                    onAddToPlaylist = onAddToPlaylist,
+                    onShowLyrics = onShowLyrics,
+                    modifier =
+                        Modifier.graphicsLayer {
+                            val p = reveal().coerceIn(0f, 1f)
+                            alpha = ((p - 0.5f) * 2f).coerceIn(0f, 1f)
+                            translationX = (1f - p) * 24.dp.toPx()
+                        },
+                )
+            }
+            Spacer(Modifier.weight(0.4f).heightIn(min = 20.dp))
+            Scrubber(
+                songId = track?.id.orEmpty(),
+                positionMs = positionMs,
+                durationMs = durationMs,
+                motion = motion,
+                accent = aura,
+                mono = mono,
+                onSeek = onSeek,
+            )
             Spacer(Modifier.height(20.dp))
-            Controls(
+            Transport(
                 isPlaying = isPlaying,
                 isLoading = isLoading,
-                isShuffleOn = uiState.isShuffleOn,
-                repeatMode = uiState.repeatMode,
-                isLiked = song?.isLiked == true,
                 motion = motion,
-                onPrevious = viewModel::previous,
-                onPlayPause = viewModel::togglePlayPause,
-                onNext = viewModel::next,
-                onShuffle = viewModel::toggleShuffle,
-                onRepeat = viewModel::toggleRepeat,
-                onLike = onToggleLike,
+                onPrevious = onPrevious,
+                onPlayPause = onPlayPause,
+                onNext = onNext,
             )
+            Spacer(Modifier.weight(0.5f))
         }
     }
 }
 
-private fun songChange(forward: Boolean): ContentTransform {
+private const val COVER_WIDTH_FRACTION = 0.8f
+private const val WAVE_COLUMNS = 64
+
+private fun textChange(forward: Boolean): ContentTransform {
     val direction = if (forward) 1 else -1
     return (
-        slideInVertically(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessLow)) { it / 3 * direction } +
-            fadeIn(tween(350, delayMillis = 120))
-    ).togetherWith(
-        slideOutVertically(tween(250)) { -it / 4 * direction } + fadeOut(tween(200)),
-    )
+        slideInVertically(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessLow)) { it / 4 * direction } +
+            fadeIn(tween(320, delayMillis = 100))
+    ).togetherWith(slideOutVertically(tween(220)) { -it / 5 * direction } + fadeOut(tween(180)))
 }
 
 @Composable
@@ -220,28 +337,124 @@ private fun TopBar(
     total: Int,
     mono: FontFamily,
     onCollapse: () -> Unit,
-    onShowLyrics: () -> Unit,
 ) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        PlainIcon(MetrolistIcons.Rounded.KeyboardArrowDown, Ink, 30.dp, onCollapse)
-        Spacer(Modifier.weight(1f))
+    Box(Modifier.fillMaxWidth().height(48.dp)) {
+        RailButton(
+            MetrolistIcons.Rounded.KeyboardArrowDown,
+            HalftoneInk,
+            26.dp,
+            null,
+            onCollapse,
+            Modifier.align(Alignment.CenterStart),
+        )
         if (total > 0) {
             AnimatedContent(
                 targetState = index,
-                transitionSpec = { songChange(targetState > initialState) },
+                transitionSpec = { textChange(targetState > initialState) },
                 label = "HalftoneQueueIndex",
+                modifier = Modifier.align(Alignment.Center),
             ) { shown ->
                 Text(
                     text = "${(shown + 1).toString().padStart(2, '0')} / ${total.toString().padStart(2, '0')}",
-                    color = Dim,
+                    color = HalftoneDim,
                     fontFamily = mono,
                     fontSize = 12.sp,
-                    letterSpacing = 1.5.sp,
+                    letterSpacing = 2.sp,
                 )
             }
         }
-        Spacer(Modifier.weight(1f))
-        PlainIcon(MetrolistIcons.Outlined.Lyrics, Ink, 24.dp, onShowLyrics)
+    }
+}
+
+@Composable
+private fun Cover(
+    artwork: ImageBitmap?,
+    forward: Boolean,
+    motion: HalftoneMotion,
+    aura: () -> Color,
+    reveal: () -> Float,
+    onSwipeNext: () -> Unit,
+    onSwipePrevious: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val threshold = with(LocalDensity.current) { 72.dp.toPx() }
+    var drag by remember { mutableFloatStateOf(0f) }
+    Box(
+        modifier
+            .aspectRatio(1f)
+            .graphicsLayer {
+                val p = reveal().coerceIn(0f, 1f)
+                val scale = 0.55f + 0.45f * p
+                scaleX = scale
+                scaleY = scale
+                translationY = (1f - p) * 140.dp.toPx()
+                translationX = drag * 0.35f
+                alpha = (p * 1.5f).coerceAtMost(1f)
+            }.halftoneAura(motion, aura, visible = { reveal() * reveal() })
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragEnd = {
+                        when {
+                            drag <= -threshold -> onSwipeNext()
+                            drag >= threshold -> onSwipePrevious()
+                        }
+                        drag = 0f
+                    },
+                    onDragCancel = { drag = 0f },
+                    onHorizontalDrag = { _, amount -> drag += amount },
+                )
+            },
+    ) {
+        AnimatedContent(
+            targetState = artwork,
+            transitionSpec = {
+                val direction = if (forward) 1 else -1
+                (
+                    slideInHorizontally(spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow)) { it / 3 * direction } +
+                        fadeIn(tween(260))
+                ).togetherWith(slideOutHorizontally(tween(240)) { -it / 3 * direction } + fadeOut(tween(200)))
+            },
+            label = "HalftoneCover",
+        ) { image ->
+            Box(Modifier.fillMaxSize().clip(RoundedCornerShape(6.dp)).background(HalftoneFaint)) {
+                if (image != null) {
+                    Image(image, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SideRail(
+    isLiked: Boolean,
+    onLike: () -> Unit,
+    onAddToPlaylist: () -> Unit,
+    onShowLyrics: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        AnimatedContent(
+            targetState = isLiked,
+            transitionSpec = { scaleIn(spring(dampingRatio = 0.45f), initialScale = 0.6f) togetherWith scaleOut(tween(120)) },
+            label = "HalftoneLike",
+        ) { liked ->
+            RailButton(
+                if (liked) MetrolistIcons.Rounded.Favorite else MetrolistIcons.Rounded.FavoriteBorder,
+                if (liked) HalftoneInk else HalftoneDim,
+                22.dp,
+                null,
+                onLike,
+            )
+        }
+        RailButton(
+            MetrolistIcons.AutoMirrored.Outlined.PlaylistAdd,
+            HalftoneDim,
+            22.dp,
+            stringResource(Res.string.add_to_playlist),
+            onAddToPlaylist,
+        )
+        RailButton(MetrolistIcons.Outlined.Lyrics, HalftoneDim, 22.dp, stringResource(Res.string.lyrics), onShowLyrics)
     }
 }
 
@@ -260,61 +473,77 @@ private fun TechLine(
         }
     Text(
         text = parts.joinToString("  ·  "),
-        color = Dim,
+        color = HalftoneDim,
         fontFamily = mono,
         fontSize = 11.sp,
-        letterSpacing = 1.2.sp,
+        letterSpacing = 1.5.sp,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
     )
 }
 
 @Composable
-private fun ProgressLine(
-    viewModel: PlayerViewModel,
+private fun Scrubber(
+    songId: String,
+    positionMs: () -> Long,
     durationMs: Long,
+    motion: HalftoneMotion,
+    accent: Color,
     mono: FontFamily,
+    onSeek: (Long) -> Unit,
 ) {
-    val position by viewModel.currentPosition.collectAsState()
     var dragFraction by remember { mutableStateOf<Float?>(null) }
-    var width by remember { mutableFloatStateOf(1f) }
-    val fraction = dragFraction ?: if (durationMs > 0) (position.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
-    val thumb by animateFloatAsState(if (dragFraction != null) 7f else 4f, label = "HalftoneThumb")
+    val fraction = dragFraction ?: if (durationMs > 0) (positionMs().toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+    val waveform = remember(songId) { dotWaveform(songId, WAVE_COLUMNS) }
     Column {
         Canvas(
             Modifier
                 .fillMaxWidth()
-                .height(28.dp)
+                .height(36.dp)
                 .pointerInput(durationMs) {
-                    width = size.width.toFloat()
                     detectTapGestures { offset ->
-                        if (durationMs > 0) viewModel.seekToPosition((offset.x / size.width * durationMs).toLong())
+                        if (durationMs > 0) onSeek((offset.x / size.width * durationMs).toLong())
                     }
                 }.pointerInput(durationMs) {
                     detectHorizontalDragGestures(
                         onDragStart = { dragFraction = (it.x / size.width).coerceIn(0f, 1f) },
                         onHorizontalDrag = { change, _ -> dragFraction = (change.position.x / size.width).coerceIn(0f, 1f) },
                         onDragEnd = {
-                            dragFraction?.let { if (durationMs > 0) viewModel.seekToPosition((it * durationMs).toLong()) }
+                            dragFraction?.let { if (durationMs > 0) onSeek((it * durationMs).toLong()) }
                             dragFraction = null
                         },
                         onDragCancel = { dragFraction = null },
                     )
                 },
         ) {
-            val y = size.height / 2
-            val x = size.width * fraction
-            drawLine(Faint, Offset(0f, y), Offset(size.width, y), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
-            drawLine(Ink, Offset(0f, y), Offset(x, y), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
-            drawCircle(Ink, thumb.dp.toPx(), Offset(x, y))
+            drawDotWaveform(
+                levels = waveform,
+                fraction = fraction,
+                bass = motion.bass,
+                accent = accent,
+                played = HalftoneInk,
+                unplayed = HalftoneFaint,
+            )
+            drawCircle(
+                HalftoneInk,
+                if (dragFraction !=
+                    null
+                ) {
+                    5.dp.toPx()
+                } else {
+                    3.5.dp.toPx()
+                },
+                Offset(size.width * fraction, size.height / 2),
+            )
         }
+        Spacer(Modifier.height(4.dp))
         Row(Modifier.fillMaxWidth()) {
-            val shownPosition = dragFraction?.let { (it * durationMs).toLong() } ?: position
-            Text(formatDuration(shownPosition), color = Dim, fontFamily = mono, fontSize = 11.sp, letterSpacing = 1.sp)
+            val shownPosition = dragFraction?.let { (it * durationMs).toLong() } ?: positionMs()
+            Text(formatDuration(shownPosition), color = HalftoneDim, fontFamily = mono, fontSize = 11.sp, letterSpacing = 1.sp)
             Spacer(Modifier.weight(1f))
             Text(
                 "-" + formatDuration((durationMs - shownPosition).coerceAtLeast(0L)),
-                color = Dim,
+                color = HalftoneDim,
                 fontFamily = mono,
                 fontSize = 11.sp,
                 letterSpacing = 1.sp,
@@ -324,50 +553,24 @@ private fun ProgressLine(
 }
 
 @Composable
-private fun Controls(
+private fun Transport(
     isPlaying: Boolean,
     isLoading: Boolean,
-    isShuffleOn: Boolean,
-    repeatMode: Int,
-    isLiked: Boolean,
     motion: HalftoneMotion,
     onPrevious: () -> Unit,
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
-    onShuffle: () -> Unit,
-    onRepeat: () -> Unit,
-    onLike: () -> Unit,
 ) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            PlainIcon(MetrolistIcons.Rounded.Shuffle, if (isShuffleOn) Ink else Faint, 22.dp, onShuffle)
-            PlainIcon(MetrolistIcons.Rounded.SkipPrevious, Ink, 36.dp, onPrevious)
-            PlayButton(isPlaying = isPlaying, isLoading = isLoading, motion = motion, onClick = onPlayPause)
-            PlainIcon(MetrolistIcons.Rounded.SkipNext, Ink, 36.dp, onNext)
-            PlainIcon(
-                if (repeatMode == REPEAT_ONE) MetrolistIcons.Rounded.RepeatOne else MetrolistIcons.Rounded.Repeat,
-                if (repeatMode == REPEAT_OFF) Faint else Ink,
-                22.dp,
-                onRepeat,
-            )
-        }
-        Spacer(Modifier.height(14.dp))
-        AnimatedContent(
-            targetState = isLiked,
-            transitionSpec = { scaleIn(spring(dampingRatio = 0.45f)) togetherWith scaleOut(tween(120)) },
-            label = "HalftoneLike",
-        ) { liked ->
-            PlainIcon(
-                if (liked) MetrolistIcons.Rounded.Favorite else MetrolistIcons.Rounded.FavoriteBorder,
-                if (liked) Ink else Dim,
-                22.dp,
-                onLike,
-            )
-        }
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RailButton(MetrolistIcons.Rounded.SkipPrevious, HalftoneInk, 30.dp, null, onPrevious)
+        Spacer(Modifier.width(36.dp))
+        PlayButton(isPlaying = isPlaying, isLoading = isLoading, motion = motion, onClick = onPlayPause)
+        Spacer(Modifier.width(36.dp))
+        RailButton(MetrolistIcons.Rounded.SkipNext, HalftoneInk, 30.dp, null, onNext)
     }
 }
 
@@ -387,12 +590,12 @@ private fun PlayButton(
     )
     Box(
         Modifier
-            .size(76.dp)
+            .size(72.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
             }.clip(CircleShape)
-            .background(Ink)
+            .background(HalftoneInk)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -412,9 +615,9 @@ private fun PlayButton(
             label = "HalftonePlayIcon",
         ) { state ->
             when (state) {
-                PlayState.LOADING -> HalftoneLoader(motion = motion, color = Color.Black, modifier = Modifier.size(34.dp, 12.dp))
-                PlayState.PLAYING -> Icon(MetrolistIcons.Rounded.Pause, null, tint = Color.Black, modifier = Modifier.size(36.dp))
-                PlayState.PAUSED -> Icon(MetrolistIcons.Rounded.PlayArrow, null, tint = Color.Black, modifier = Modifier.size(38.dp))
+                PlayState.LOADING -> HalftoneLoader(motion = motion, color = Color.Black, modifier = Modifier.size(32.dp, 12.dp))
+                PlayState.PLAYING -> Icon(MetrolistIcons.Rounded.Pause, null, tint = Color.Black, modifier = Modifier.size(30.dp))
+                PlayState.PAUSED -> Icon(MetrolistIcons.Rounded.PlayArrow, null, tint = Color.Black, modifier = Modifier.size(30.dp))
             }
         }
     }
@@ -423,28 +626,75 @@ private fun PlayButton(
 private enum class PlayState { LOADING, PLAYING, PAUSED }
 
 @Composable
-private fun PlainIcon(
+private fun RailButton(
     icon: ImageVector,
     tint: Color,
     size: Dp,
+    contentDescription: String?,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.82f else 1f, spring(dampingRatio = 0.5f), label = "HalftoneIconScale")
     Box(
-        Modifier
-            .size(size + 20.dp)
+        modifier
+            .size(size + 18.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
             }.clickable(interactionSource = interaction, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, null, tint = tint, modifier = Modifier.size(size))
+        Icon(icon, contentDescription, tint = tint, modifier = Modifier.size(size))
     }
 }
 
-// Media3 Player.REPEAT_MODE_* values, which uiState.repeatMode carries.
-private const val REPEAT_OFF = 0
-private const val REPEAT_ONE = 1
+/** The collapsed queue bar under the player: a dot handle and the next song; swipe up or tap to open. */
+@Composable
+internal fun HalftoneQueueHandle(
+    nextTitle: String?,
+    onOpen: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val mono = halftoneMono()
+    val grotesk = halftoneGrotesk()
+    Column(
+        modifier
+            .fillMaxWidth()
+            .background(Color.Black)
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onOpen)
+            .padding(horizontal = 24.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Canvas(Modifier.size(width = 28.dp, height = 4.dp)) {
+            val step = size.width / 5
+            for (i in 0 until 5) drawCircle(HalftoneDim, 1.4.dp.toPx(), Offset(step * (i + 0.5f), size.height / 2))
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = (if (nextTitle != null) stringResource(Res.string.up_next) else stringResource(Res.string.queue)).uppercase(),
+                color = HalftoneDim,
+                fontFamily = mono,
+                fontSize = 11.sp,
+                letterSpacing = 2.sp,
+            )
+            if (nextTitle != null) {
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    text = nextTitle,
+                    color = HalftoneInk,
+                    fontFamily = grotesk,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 14.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
+internal val HalftoneQueueHandleHeight = 56.dp

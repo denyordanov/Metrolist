@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.sp
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.settings.resolveAppLanguageTag
 import com.metrolist.shared.state.GlobalYouTube
+import com.metrolist.shared.ui.halftone.halftoneGrotesk
 
 @Composable
 fun currentAppLocaleList(): LocaleList = resolveAppLocaleList(Settings.shared.appLanguage, systemLocaleList())
@@ -42,7 +43,7 @@ expect fun localeAwareSystemFontFamily(languageTag: String): FontFamily
 
 @Composable
 fun MetrolistTypography(localeList: LocaleList = currentAppLocaleList()): Typography {
-    val font = localeAwareSystemFontFamily(localeList[0].toLanguageTag())
+    val font = if (Settings.shared.halftonePlayer) halftoneGrotesk() else localeAwareSystemFontFamily(localeList[0].toLanguageTag())
 
     return Typography(
         fontFamily = font,
