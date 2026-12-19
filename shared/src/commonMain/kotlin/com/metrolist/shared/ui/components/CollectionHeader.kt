@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.go_back
 import com.metrolist.shared.generated.resources.more_options
+import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.ui.navigation.navigationPopupSource
 import com.metrolist.shared.ui.theme.uiEnhanced
@@ -67,6 +68,7 @@ internal fun CollectionHeader(
             isMedium -> Modifier.fillMaxWidth().padding(horizontal = CollectionHeaderHorizontalPadding, vertical = 16.dp)
             else -> Modifier.fillMaxWidth().padding(horizontal = CollectionHeaderHorizontalPadding).padding(vertical = 8.dp)
         }
+    val halftone = Settings.shared.halftonePlayer
     Column(modifier.then(headerModifier)) {
         if (isMedium && !isWide) {
             Row(
@@ -74,11 +76,18 @@ internal fun CollectionHeader(
                 horizontalArrangement = Arrangement.spacedBy(24.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                artwork(Modifier.size(mediumArtworkSize), uiEnhanced(8.dp, 16.dp))
+                artwork(Modifier.size(mediumArtworkSize), if (halftone) 6.dp else uiEnhanced(8.dp, 16.dp))
                 CollectionInfoCard(Modifier.weight(1f), content)
             }
+        } else if (halftone && !isWide) {
+            // Halftones: a smaller centred cover over plain type, like a record sleeve on a black page.
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                artwork(Modifier.fillMaxWidth(0.64f).aspectRatio(1f), 6.dp)
+            }
+            Spacer(Modifier.height(24.dp))
+            CollectionInfoCard(content = content)
         } else {
-            artwork(Modifier.fillMaxWidth().aspectRatio(1f), uiEnhanced(8.dp, if (isWide) 20.dp else 28.dp))
+            artwork(Modifier.fillMaxWidth().aspectRatio(1f), if (halftone) 6.dp else uiEnhanced(8.dp, if (isWide) 20.dp else 28.dp))
             Spacer(Modifier.height(16.dp))
             CollectionInfoCard(content = content)
         }
@@ -94,6 +103,10 @@ fun CollectionInfoCard(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    if (Settings.shared.halftonePlayer) {
+        Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp), content = content)
+        return
+    }
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = collectionInfoCardShape(),

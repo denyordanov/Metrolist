@@ -79,6 +79,7 @@ import com.metrolist.shared.generated.resources.music_video_quality_resolution
 import com.metrolist.shared.generated.resources.music_video_resolution
 import com.metrolist.shared.generated.resources.music_video_resolution_current
 import com.metrolist.shared.generated.resources.music_video_resolution_desc
+import com.metrolist.shared.generated.resources.not_interested_artist_done
 import com.metrolist.shared.generated.resources.percent_symbol
 import com.metrolist.shared.generated.resources.playback_speed
 import com.metrolist.shared.generated.resources.queued_song
@@ -94,6 +95,7 @@ import com.metrolist.shared.generated.resources.unknown
 import com.metrolist.shared.generated.resources.unknown_artist
 import com.metrolist.shared.generated.resources.volume
 import com.metrolist.shared.listentogether.ListenTogetherRoomRole
+import com.metrolist.shared.model.NotInterested
 import com.metrolist.shared.model.previewAspectRatio
 import com.metrolist.shared.playback.LocalPlayerSession
 import com.metrolist.shared.settings.MusicVideoQuality
@@ -122,6 +124,7 @@ import com.metrolist.shared.ui.menu.artistNavigationMenuAction
 import com.metrolist.shared.ui.menu.blockArtistMenuAction
 import com.metrolist.shared.ui.menu.dislikeMenuAction
 import com.metrolist.shared.ui.menu.equalizerMenuAction
+import com.metrolist.shared.ui.menu.notInterestedMenuAction
 import com.metrolist.shared.ui.menu.rememberDeleteUploadAction
 import com.metrolist.shared.ui.menu.songPrimaryActions
 import com.metrolist.shared.ui.menu.suggestToHostMenuAction
@@ -173,6 +176,7 @@ fun PlayerMenu(
     val thumbnail = currentSong?.displayThumbnail
     val firstArtistId = currentSong?.artists?.firstOrNull()?.id
     val blockedArtistText = pluralStringResource(Res.plurals.blocked_artists_count, 1, 1)
+    val notInterestedText = stringResource(Res.string.not_interested_artist_done)
     val dislikedText = stringResource(Res.string.disliked_song)
     val removedDislikeText = stringResource(Res.string.removed_dislike)
     val context = LocalContext.current
@@ -550,6 +554,17 @@ fun PlayerMenu(
                                                             Toast.LENGTH_SHORT,
                                                         ).show()
                                                 },
+                                            )?.let(::add)
+                                            notInterestedMenuAction(
+                                                onDismiss,
+                                                onNotInterested =
+                                                    firstArtistId?.let { artistId ->
+                                                        {
+                                                            NotInterested.add(artistId)
+                                                            Toast.makeText(context, notInterestedText, Toast.LENGTH_SHORT).show()
+                                                        }
+                                                    },
+                                                description = artistName,
                                             )?.let(::add)
                                             blockArtistMenuAction(
                                                 onDismiss,

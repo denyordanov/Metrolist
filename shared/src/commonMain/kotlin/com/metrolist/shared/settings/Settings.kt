@@ -181,6 +181,7 @@ import com.metrolist.shared.constants.MultilineSongTitlesKey
 import com.metrolist.shared.constants.MusicVideoCacheJsonKey
 import com.metrolist.shared.constants.MusicVideoPlaybackEnabledKey
 import com.metrolist.shared.constants.MusicVideoQualityKey
+import com.metrolist.shared.constants.NotInterestedArtistsKey
 import com.metrolist.shared.constants.PauseOnMuteKey
 import com.metrolist.shared.constants.PendingContinuePlaybackKey
 import com.metrolist.shared.constants.PendingRemoteLibraryRemovalKeysJsonKey
@@ -206,6 +207,8 @@ import com.metrolist.shared.constants.PodcastSeekOnSkipKey
 import com.metrolist.shared.constants.PreferWordSyncedLyricsKey
 import com.metrolist.shared.constants.PromptContinuePlaybackKey
 import com.metrolist.shared.constants.QueuedYouTubeHistoryJsonKey
+import com.metrolist.shared.constants.RadioDiscoveryKey
+import com.metrolist.shared.constants.RadioHubSongsKey
 import com.metrolist.shared.constants.RecentPlayedSearchSongsJsonKey
 import com.metrolist.shared.constants.RemoteApiAllowNetworkKey
 import com.metrolist.shared.constants.RemoteApiClientsKey
@@ -255,6 +258,7 @@ import com.metrolist.shared.constants.SwipeToRemoveFromQueueKey
 import com.metrolist.shared.constants.SwipeToRemoveSongKey
 import com.metrolist.shared.constants.SwipeToSongKey
 import com.metrolist.shared.constants.TasteRankingKey
+import com.metrolist.shared.constants.TasteShortPlaysKey
 import com.metrolist.shared.constants.TealAppPasswordKey
 import com.metrolist.shared.constants.TealDidKey
 import com.metrolist.shared.constants.TealEnabledKey
@@ -850,6 +854,14 @@ class Settings(
     var halftoneHaptics by preference(HalftoneHapticsKey, true)
     var halftoneAccentFromCover by preference(HalftoneAccentFromCoverKey, true)
     var tasteRanking by preference(TasteRankingKey, true)
+
+    // Radio taste: 0 keeps to familiar music, 100 leans to new artists.
+    var radioDiscovery by preference(RadioDiscoveryKey, 50)
+
+    // Compact logs for radio taste, written by the taste objects in model/TasteSignals.kt.
+    var tasteShortPlays by preference(TasteShortPlaysKey, "")
+    var radioHubSongs by preference(RadioHubSongsKey, "")
+    var notInterestedArtists by preference(NotInterestedArtistsKey, "")
     val useLocalHomeRecommendations: Boolean
         get() = classicRecommendations || !hasSupportedYouTubeAuthCookie(innerTubeCookie)
 

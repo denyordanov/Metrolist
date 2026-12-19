@@ -21,6 +21,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
@@ -34,6 +35,9 @@ import androidx.compose.ui.unit.dp
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.add_to_favorites
 import com.metrolist.shared.generated.resources.remove_from_favorites
+import com.metrolist.shared.settings.Settings
+import com.metrolist.shared.ui.halftone.HalftoneInk
+import com.metrolist.shared.ui.halftone.HalftonePlaybackButtons
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.ui.tv.tvFocusHighlight
 import org.jetbrains.compose.resources.stringResource
@@ -59,7 +63,20 @@ fun PlaylistHeaderActions(
         } else {
             Spacer(Modifier.weight(1f))
         }
-        if (onFavorite != null) {
+        if (onFavorite != null && Settings.shared.halftonePlayer) {
+            IconToggleButton(
+                checked = isFavorite,
+                onCheckedChange = { onFavorite() },
+                modifier = Modifier.size(buttonHeight).tvFocusHighlight(CircleShape),
+            ) {
+                Icon(
+                    if (isFavorite) MetrolistIcons.Filled.Favorite else MetrolistIcons.Default.FavoriteBorder,
+                    stringResource(if (isFavorite) Res.string.remove_from_favorites else Res.string.add_to_favorites),
+                    Modifier.size(22.dp),
+                    tint = HalftoneInk,
+                )
+            }
+        } else if (onFavorite != null) {
             ToggleButton(
                 checked = isFavorite,
                 onCheckedChange = { onFavorite() },
@@ -89,6 +106,10 @@ internal fun HeaderPlaybackButtons(
     tonalShuffle: Boolean = false,
     enabled: Boolean = true,
 ) {
+    if (Settings.shared.halftonePlayer) {
+        HalftonePlaybackButtons(onPlayAll, onShuffle, playLabel, shuffleLabel, maxOf(buttonHeight, 44.dp), modifier, enabled)
+        return
+    }
     val labels = if (playFirst) listOf(playLabel, shuffleLabel) else listOf(shuffleLabel, playLabel)
     val icons =
         if (playFirst) {

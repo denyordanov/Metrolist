@@ -55,6 +55,11 @@ fun AutoPlaylistThumbnail(
     }
 }
 
+/** The line icon of a built-in playlist, or null for other playlists. */
+@Composable
+fun autoPlaylistIcon(iconIdentifier: String?): ImageVector? =
+    iconIdentifier?.takeIf { it.startsWith("auto_playlist_icon_") }?.let { autoPlaylistIconStyle(it).first }
+
 @Composable
 private fun autoPlaylistIconStyle(iconIdentifier: String?): Triple<ImageVector, Color, Color> {
     val colorScheme = MaterialTheme.colorScheme

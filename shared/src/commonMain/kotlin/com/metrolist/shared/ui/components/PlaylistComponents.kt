@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -45,10 +46,20 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.edit_playlist
+import com.metrolist.shared.generated.resources.playlist
 import com.metrolist.shared.model.PlaylistItem
+import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.ui.components.images.AsyncImage
+import com.metrolist.shared.ui.halftone.HalftoneCollectionCover
+import com.metrolist.shared.ui.halftone.HalftoneDim
+import com.metrolist.shared.ui.halftone.HalftoneInk
+import com.metrolist.shared.ui.halftone.HalftoneKicker
+import com.metrolist.shared.ui.halftone.LocalHeaderThumbnails
+import com.metrolist.shared.ui.halftone.halftoneCaptionStyle
+import com.metrolist.shared.ui.halftone.halftoneCollectionTitleStyle
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.ui.playback.retainPlaybackKeyFocus
 import com.metrolist.shared.utils.highResolutionArtworkUrl
@@ -88,9 +99,10 @@ fun PlaylistHeader(
         },
         actions = actions,
     ) {
+        if (Settings.shared.halftonePlayer) HalftoneKicker(stringResource(Res.string.playlist))
         PlaylistTitleAndDescription(
             playlist,
-            MaterialTheme.typography.headlineMediumEmphasized,
+            if (Settings.shared.halftonePlayer) halftoneCollectionTitleStyle() else MaterialTheme.typography.headlineMediumEmphasized,
             onEdit,
             songCountLabel,
             onAuthorClick,
@@ -107,7 +119,12 @@ private fun PlaylistHeaderArtwork(
     fallbackIcon: ImageVector?,
     modifier: Modifier,
 ) {
+    val builtinIcon = autoPlaylistIcon(playlist?.thumbnail)
     when {
+        cover != null && Settings.shared.halftonePlayer && builtinIcon != null -> {
+            HalftoneCollectionCover(LocalHeaderThumbnails.current, builtinIcon, modifier)
+        }
+
         cover != null -> {
             Image(painterResource(cover), null, modifier)
         }
@@ -147,6 +164,7 @@ private fun PlaylistTitleAndDescription(
     onAuthorClick: ((String) -> Unit)?,
     titleModifier: Modifier = Modifier,
 ) {
+    val halftone = Settings.shared.halftonePlayer
     val metadataVisible = remember(playlist?.id) { MutableTransitionState(false) }
     metadataVisible.targetState = metadataLabel.isNotBlank()
     val description = playlist?.description
@@ -186,8 +204,8 @@ private fun PlaylistTitleAndDescription(
                 }
                 Text(
                     text = author,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.primary,
+                    style = if (halftone) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+                    color = if (halftone) HalftoneInk else MaterialTheme.colorScheme.primary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -200,11 +218,20 @@ private fun PlaylistTitleAndDescription(
             exit =
                 shrinkVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
         ) {
-            Text(
-                text = metadataLabel,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            if (halftone) {
+                Text(
+                    text = metadataLabel.uppercase(),
+                    style = halftoneCaptionStyle().copy(fontSize = 11.sp, letterSpacing = 1.sp),
+                    color = HalftoneDim,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            } else {
+                Text(
+                    text = metadataLabel,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         AnimatedVisibility(
             visibleState = descriptionVisible,

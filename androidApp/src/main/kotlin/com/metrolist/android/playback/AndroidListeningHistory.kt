@@ -3,6 +3,8 @@ package com.metrolist.android.playback
 import android.os.SystemClock
 import androidx.compose.runtime.snapshotFlow
 import com.metrolist.shared.cast.CastState
+import com.metrolist.shared.model.SessionTaste
+import com.metrolist.shared.model.ShortPlayLog
 import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.playback.ListeningHistoryClock
 import com.metrolist.shared.settings.Settings
@@ -18,6 +20,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+// Shorter listens are usually a track failing to load rather than a choice.
+private const val MIN_TASTE_PLAY_MS = 1_500L
 
 internal class AndroidListeningHistory(
     private val player: AndroidPlaybackPlayer,
@@ -149,6 +154,11 @@ internal class AndroidListeningHistory(
         song: SongItem?,
         playTime: Long,
     ) {
+        if (song != null && enabled && !Settings.shared.pauseListenHistory && playTime >= MIN_TASTE_PLAY_MS) {
+            // Radio taste also needs the quick skips that play history leaves out.
+            SessionTaste.onFinished(song, playTime)
+            if (playTime < Settings.shared.historyDuration * 1000L) ShortPlayLog.record(song, playTime)
+        }
         if (song != null && enabled && !Settings.shared.pauseListenHistory && playTime >= Settings.shared.historyDuration * 1000L) {
             val previousWrite = pendingWrite
             pendingWrite =

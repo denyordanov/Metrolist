@@ -14,6 +14,8 @@ class RadioRecommendationHistory {
         recentIds.update { previous -> (previous.filterNot { it in ids } + ids).takeLast(500) }
     }
 
+    fun wasRecommended(id: String): Boolean = id in recentIds.value
+
     suspend fun select(
         firstPage: RadioQueuePage,
         classic: Boolean,

@@ -47,7 +47,13 @@
     <string name="hs_haptics_title">Vibration</string>
     <string name="hs_haptics_desc">A light tap on play, skip and like.</string>
     <string name="hs_taste_title">Smarter radio</string>
-    <string name="hs_taste_desc">Ranks radio and autoplay by what you play to the end and what you skip.</string>
+    <string name="hs_taste_desc">Keeps radio close to the song it started from, learns from skips and likes as you listen and rests songs you just heard.</string>
+    <string name="hs_discovery_title">Familiar or new</string>
+    <string name="hs_discovery_desc">Left plays more of what you know, right brings in more artists you have not heard.</string>
+    <string name="hs_discovery_familiar">Familiar</string>
+    <string name="hs_discovery_new">New</string>
+    <string name="not_interested_artist">Not interested in this artist</string>
+    <string name="not_interested_artist_done">You will hear less of this artist in radio</string>
     <!-- Translators: Label for offline mode in the app-wide dialogs. -->
     <string name="offline_mode">Offline mode</string>
     <!-- Translators: Label for songs in the multiple app screens. -->

@@ -10,6 +10,7 @@ import com.metrolist.shared.generated.resources.dislike_song
 import com.metrolist.shared.generated.resources.dislike_this_song_on_youtube_music
 import com.metrolist.shared.generated.resources.equalizer
 import com.metrolist.shared.generated.resources.listen_together
+import com.metrolist.shared.generated.resources.not_interested_artist
 import com.metrolist.shared.generated.resources.playback_speed
 import com.metrolist.shared.generated.resources.remove_dislike
 import com.metrolist.shared.generated.resources.share
@@ -78,6 +79,16 @@ fun blockArtistMenuAction(
 ): PlayerMenuAction? =
     onBlockArtist?.let {
         action(MetrolistIcons.Outlined.Block, stringResource(Res.string.block_artist), onDismiss, it, description)
+    }
+
+@Composable
+fun notInterestedMenuAction(
+    onDismiss: () -> Unit,
+    onNotInterested: (() -> Unit)?,
+    description: String? = null,
+): PlayerMenuAction? =
+    onNotInterested?.let {
+        action(MetrolistIcons.Filled.VisibilityOff, stringResource(Res.string.not_interested_artist), onDismiss, it, description)
     }
 
 @Composable

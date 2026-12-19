@@ -28,19 +28,28 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.metrolist.shared.constants.currentGridThumbnailHeight
 import com.metrolist.shared.generated.resources.Res
+import com.metrolist.shared.generated.resources.album
 import com.metrolist.shared.generated.resources.n_song
 import com.metrolist.shared.model.AlbumItem
 import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.model.albumTotalDuration
+import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.ui.components.images.AsyncImage
+import com.metrolist.shared.ui.halftone.HalftoneDim
+import com.metrolist.shared.ui.halftone.HalftoneInk
+import com.metrolist.shared.ui.halftone.HalftoneKicker
+import com.metrolist.shared.ui.halftone.halftoneCaptionStyle
+import com.metrolist.shared.ui.halftone.halftoneCollectionTitleStyle
 import com.metrolist.shared.ui.menu.artistLinksText
 import com.metrolist.shared.ui.navigation.AlbumArtworkRole
 import com.metrolist.shared.ui.navigation.AlbumArtworkSource
 import com.metrolist.shared.ui.navigation.albumArtworkTransition
 import com.metrolist.shared.ui.navigation.navigationPageSource
 import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
 
 @Composable
 fun AlbumHeader(
@@ -65,24 +74,28 @@ fun AlbumHeader(
         artwork = { artworkModifier, cornerRadius -> AlbumHeaderArtwork(album, artworkModifier, cornerRadius) },
         actions = actions,
     ) {
+        val halftone = Settings.shared.halftonePlayer
+        if (halftone) HalftoneKicker(album.type ?: stringResource(Res.string.album))
         Text(
             text = album.title,
             modifier = titleModifier,
-            style = MaterialTheme.typography.headlineMediumEmphasized,
+            style = if (halftone) halftoneCollectionTitleStyle() else MaterialTheme.typography.headlineMediumEmphasized,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
         Text(
             text = artistLinksText(album.artists, onArtistClick) ?: AnnotatedString(""),
-            style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.primary,
+            style = if (halftone) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+            color = if (halftone) HalftoneInk else MaterialTheme.colorScheme.primary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        val metadata = albumMetadataText(album, songs)
         Text(
-            text = albumMetadataText(album, songs),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            text = if (halftone) metadata.uppercase() else metadata,
+            style =
+                if (halftone) halftoneCaptionStyle().copy(fontSize = 11.sp, letterSpacing = 1.sp) else MaterialTheme.typography.bodyMedium,
+            color = if (halftone) HalftoneDim else MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

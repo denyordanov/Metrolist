@@ -8,6 +8,7 @@ import androidx.room3.Query
 import androidx.room3.RawQuery
 import androidx.room3.RoomRawQuery
 import androidx.room3.Transaction
+import com.metrolist.shared.db.ArtistLibraryCount
 import com.metrolist.shared.db.HistoryArtistCredit
 import com.metrolist.shared.db.HistoryBucket
 import com.metrolist.shared.db.HistoryCatalogNames
@@ -20,7 +21,7 @@ import com.metrolist.shared.db.HistoryStatGroup
 import com.metrolist.shared.db.HistorySyncRow
 import com.metrolist.shared.db.HistoryTotals
 import com.metrolist.shared.db.LastPlay
-import com.metrolist.shared.db.TasteStat
+import com.metrolist.shared.db.TasteEventRow
 import com.metrolist.shared.db.entities.Event
 import com.metrolist.shared.db.entities.EventWithSong
 import com.metrolist.shared.db.entities.HistoryProvenance
@@ -39,30 +40,51 @@ interface HistoryDao {
     @Query("SELECT DISTINCT songId FROM event WHERE songId IN (:ids)")
     suspend fun playedSongIds(ids: List<String>): List<String>
 
-    // A play counts as a skip when it lasted under 30 s or under 35% of the song.
+    // Listens of the given songs or artists, for radio taste. One row per listen and credited artist.
     @Query(
         """
-        SELECT e.songId AS id, COUNT(*) AS plays,
-               SUM(CASE WHEN e.playTime < 30000 OR (s.duration > 0 AND e.playTime < s.duration * 350) THEN 1 ELSE 0 END) AS skips
-        FROM event e JOIN song s ON s.id = e.songId
-        WHERE e.playTimeKnown = 1 AND e.songId IN (:ids)
-        GROUP BY e.songId
+        SELECT e.id AS eventId, e.songId AS songId, m.artistId AS artistId, e.timestamp AS timestamp,
+               e.playTime AS playTime, s.duration AS duration
+        FROM event e
+        JOIN song s ON s.id = e.songId
+        LEFT JOIN song_artist_map m ON m.songId = e.songId
+        WHERE e.playTimeKnown = 1 AND e.timestamp >= :sinceMs
+          AND (e.songId IN (:songIds) OR m.artistId IN (:artistIds))
         """,
     )
-    suspend fun songTasteStats(ids: List<String>): List<TasteStat>
+    suspend fun tasteEvents(
+        songIds: List<String>,
+        artistIds: List<String>,
+        sinceMs: Long,
+    ): List<TasteEventRow>
+
+    // Every listen since [sinceMs]; radio uses it to rest songs that were just played.
+    @Query(
+        """
+        SELECT e.id AS eventId, e.songId AS songId, NULL AS artistId, e.timestamp AS timestamp,
+               e.playTime AS playTime, s.duration AS duration
+        FROM event e JOIN song s ON s.id = e.songId
+        WHERE e.playTimeKnown = 1 AND e.timestamp >= :sinceMs
+        """,
+    )
+    suspend fun recentTasteEvents(sinceMs: Long): List<TasteEventRow>
+
+    @Query("SELECT id FROM song WHERE inLibrary IS NOT NULL AND id IN (:ids)")
+    suspend fun savedSongIds(ids: List<String>): List<String>
 
     @Query(
         """
-        SELECT m.artistId AS id, COUNT(*) AS plays,
-               SUM(CASE WHEN e.playTime < 30000 OR (s.duration > 0 AND e.playTime < s.duration * 350) THEN 1 ELSE 0 END) AS skips
-        FROM event e
-        JOIN song s ON s.id = e.songId
-        JOIN song_artist_map m ON m.songId = e.songId
-        WHERE e.playTimeKnown = 1 AND m.artistId IN (:artistIds)
+        SELECT m.artistId AS id, SUM(CASE WHEN s.liked THEN 1 ELSE 0 END) AS liked,
+               SUM(CASE WHEN s.inLibrary IS NOT NULL THEN 1 ELSE 0 END) AS saved
+        FROM song_artist_map m JOIN song s ON s.id = m.songId
+        WHERE m.artistId IN (:artistIds)
         GROUP BY m.artistId
         """,
     )
-    suspend fun artistTasteStats(artistIds: List<String>): List<TasteStat>
+    suspend fun artistLibraryCounts(artistIds: List<String>): List<ArtistLibraryCount>
+
+    @Query("SELECT id FROM artist WHERE bookmarkedAt IS NOT NULL AND id IN (:ids)")
+    suspend fun followedArtistIds(ids: List<String>): List<String>
 
     @Query("DELETE FROM history_stat_exclusion")
     suspend fun clearHistoryStatExclusions()

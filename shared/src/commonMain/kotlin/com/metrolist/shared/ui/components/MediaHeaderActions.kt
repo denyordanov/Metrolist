@@ -77,7 +77,9 @@ import androidx.compose.ui.unit.dp
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.clear_search
 import com.metrolist.shared.generated.resources.search_songs
+import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.ui.LocalIsTv
+import com.metrolist.shared.ui.halftone.HalftoneInk
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.ui.playback.retainPlaybackKeyFocus
 import com.metrolist.shared.ui.tv.tvFocusHighlight
@@ -130,7 +132,14 @@ fun InlineSearchRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Box(Modifier.weight(1f)) { orderControls?.invoke() }
-                    if (onSearchToggle != null) {
+                    if (onSearchToggle != null && Settings.shared.halftonePlayer) {
+                        IconButton(
+                            onClick = onSearchToggle,
+                            modifier = Modifier.focusRequester(searchButtonFocus).tvFocusHighlight(CircleShape),
+                        ) {
+                            Icon(MetrolistIcons.Default.Search, placeholder, tint = HalftoneInk, modifier = Modifier.size(22.dp))
+                        }
+                    } else if (onSearchToggle != null) {
                         FilledTonalIconButton(
                             onClick = onSearchToggle,
                             modifier = Modifier.focusRequester(searchButtonFocus).tvFocusHighlight(CircleShape),

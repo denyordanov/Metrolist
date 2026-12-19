@@ -15,10 +15,16 @@ import com.metrolist.shared.db.MusicDatabase
 import com.metrolist.shared.deviceconnect.DcPlaybackAction
 import com.metrolist.shared.deviceconnect.DcPlaybackCommand
 import com.metrolist.shared.deviceconnect.DcRepeatMode
+import com.metrolist.shared.model.NotInterested
+import com.metrolist.shared.model.RadioHubs
 import com.metrolist.shared.model.RadioQueueChip
 import com.metrolist.shared.model.RadioQueuePage
 import com.metrolist.shared.model.RadioRecommendationHistory
+import com.metrolist.shared.model.RankContext
+import com.metrolist.shared.model.SessionTaste
+import com.metrolist.shared.model.ShortPlayLog
 import com.metrolist.shared.model.SongItem
+import com.metrolist.shared.model.TasteEvidence
 import com.metrolist.shared.model.TasteRanker
 import com.metrolist.shared.model.buildRadioQueueRecommendations
 import com.metrolist.shared.model.isPodcast
@@ -37,6 +43,7 @@ import com.metrolist.shared.playback.isRecommendedQueueSource
 import com.metrolist.shared.settings.BlockedContent
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.state.GlobalYouTubeRepository
+import com.metrolist.shared.state.SongLikeState
 import com.metrolist.shared.youtube.playback.PlaybackNetworkStateStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -51,6 +58,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -77,6 +85,14 @@ internal class AndroidQueueCoordinator(
         private const val MAX_RADIO_CONTINUATION_PAGES = 10
         private const val MAX_RADIO_BOOTSTRAP_ATTEMPTS = 3
         private const val RADIO_BOOTSTRAP_RETRY_DELAY_MS = 1_000L
+        private const val MAX_ANCHOR_POOLS = 12
+        private const val RADIO_BATCH_SIZE = 20
+        private const val RERANK_DELAY_MS = 400L
+        private const val TASTE_HISTORY_MS = 400 * 86_400_000L
+        private const val RECENT_PLAYS_MS = 3 * 86_400_000L
+        private const val SEED_ORIGIN = "seed"
+        private const val ANCHOR_ORIGIN = "anchor"
+        private const val DRIFT_ORIGIN = "drift"
     }
 
     lateinit var transitions: AndroidQueueTransitions
@@ -110,6 +126,13 @@ internal class AndroidQueueCoordinator(
     private val queuedSongIds = linkedSetOf<String>()
     private val recommendationHistory = RadioRecommendationHistory()
     private val database: MusicDatabase by inject()
+
+    // Radio taste: the song the radio started from, the radios of songs that landed since, and how
+    // close each queued recommendation is to them.
+    private var anchorSeedId: String? = null
+    private var radioStartedAtMs = 0L
+    private val anchorPools = LinkedHashMap<String, List<SongItem>>()
+    private val candidateCoherence = HashMap<String, Double>()
     private val queueSessionLock = Any()
 
     @Volatile
@@ -714,6 +737,11 @@ internal class AndroidQueueCoordinator(
         if (AndroidDeviceConnect.manager.remote.isFollowing || AndroidListenTogetherManager.isGuestPlaybackLocked) return
         val sessionId = queueSessionId
         val requestGeneration = ++recommendationRequestGeneration
+        if (anchorSeedId != seedSongId) {
+            anchorSeedId = seedSongId
+            radioStartedAtMs = System.currentTimeMillis()
+            candidateCoherence.clear()
+        }
         recommendationBootstrapJob?.cancel()
         recommendationBootstrapJob =
             scope
@@ -726,7 +754,9 @@ internal class AndroidQueueCoordinator(
                                     withQueueLoading {
                                         withContext(Dispatchers.IO) {
                                             if (continuation == null) {
-                                                startCurrentRadioPage(seedSongId)
+                                                startCurrentRadioPage(seedSongId).also { page ->
+                                                    if (!radioQueueExplicitFeed) rememberSeedPool(seedSongId, page.songs)
+                                                }
                                             } else {
                                                 GlobalYouTubeRepository.instance.continueRadioQueue(continuation)
                                             }
@@ -807,47 +837,231 @@ internal class AndroidQueueCoordinator(
         replaceGeneratedSongs: Boolean = false,
         isCurrent: () -> Boolean,
         requestClassic: Boolean = Settings.shared.classicRecommendations,
-    ): RadioQueuePage? =
-        recommendationHistory.select(
+        anchored: Boolean = !radioQueueExplicitFeed,
+    ): RadioQueuePage? {
+        val eligible: (List<SongItem>) -> List<SongItem> = { songs ->
+            val currentIndex = player.currentMediaItemIndex.value
+            val retainedIds =
+                player.songQueue.value
+                    .filterIndexed { index, song ->
+                        !replaceGeneratedSongs || index == currentIndex || !song.queueSourceTitle.isRecommendationGeneratedQueueSource()
+                    }.mapTo(mutableSetOf(), SongItem::id)
+            songs.filter { song ->
+                song.id !in retainedIds && !isSongBlocked(song) &&
+                    (!player.queueSnapshots.value.recommendationsSongsOnly || (!song.isVideoSong && !song.isPodcast))
+            }
+        }
+        return recommendationHistory.select(
             firstPage = page,
             classic = requestClassic,
-            filter = { songs ->
-                val currentIndex = player.currentMediaItemIndex.value
-                val retainedIds =
-                    player.songQueue.value
-                        .filterIndexed { index, song ->
-                            !replaceGeneratedSongs || index == currentIndex || !song.queueSourceTitle.isRecommendationGeneratedQueueSource()
-                        }.mapTo(mutableSetOf(), SongItem::id)
-                songs.filter { song ->
-                    song.id !in retainedIds && !isSongBlocked(song) &&
-                        (!player.queueSnapshots.value.recommendationsSongsOnly || (!song.isVideoSong && !song.isPodcast))
-                }
-            },
+            filter = eligible,
             isCurrent = isCurrent,
             loadMore = { token ->
                 withQueueLoading {
                     withContext(Dispatchers.IO) { GlobalYouTubeRepository.instance.continueRadioQueue(token) }
                 }
             },
-            rank = { songs -> if (Settings.shared.tasteRanking) rankByTaste(songs) else varyRadioRecommendations(songs, classic = false) },
+            rank = { songs ->
+                if (Settings.shared.tasteRanking) {
+                    rankRadioCandidates(songs, eligible, anchored)
+                } else {
+                    varyRadioRecommendations(songs, classic = false)
+                }
+            },
         )
+    }
 
-    private suspend fun rankByTaste(songs: List<SongItem>): List<SongItem> =
-        try {
-            withContext(Dispatchers.IO) {
-                val songIds = songs.map(SongItem::id)
-                val artistIds = songs.flatMap { song -> song.artists.mapNotNull { it.id } }.distinct()
-                val songStats = database.dao().songTasteStats(songIds).associateBy { it.id }
-                val artistStats =
-                    if (artistIds.isEmpty()) emptyMap() else database.dao().artistTasteStats(artistIds).associateBy { it.id }
-                TasteRanker.rank(songs, songStats, artistStats)
+    private fun rememberSeedPool(
+        seedId: String,
+        songs: List<SongItem>,
+    ) {
+        synchronized(anchorPools) { anchorPools[seedId] = songs }
+        RadioHubs.observe(seedId, songs)
+    }
+
+    private suspend fun anchorPool(songId: String): List<SongItem>? {
+        synchronized(anchorPools) { anchorPools[songId] }?.let { return it }
+        val songs =
+            try {
+                withContext(Dispatchers.IO) { GlobalYouTubeRepository.instance.startRadioQueue(songId).songs }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                return null
             }
+        synchronized(anchorPools) {
+            anchorPools[songId] = songs
+            while (anchorPools.size > MAX_ANCHOR_POOLS) anchorPools.remove(anchorPools.keys.first())
+        }
+        return songs
+    }
+
+    /**
+     * Ranks a page of radio candidates.
+     *
+     * YouTube's radio drifts away from the starting song after a few pages and settles on the same
+     * popular tracks. To stay on course, candidates are scored by how close they are to the radio
+     * of the starting song and of up to two songs that landed in this session, and songs from those
+     * radios join the pool. Only the best part of the pool is queued, so the next page is chosen
+     * again with whatever the listener did in between.
+     */
+    private suspend fun rankRadioCandidates(
+        pageSongs: List<SongItem>,
+        eligible: (List<SongItem>) -> List<SongItem>,
+        anchored: Boolean,
+    ): List<SongItem> =
+        try {
+            val seedId = anchorSeedId?.takeIf { anchored }
+            val pools = ArrayList<Triple<String, Double, List<SongItem>>>()
+            if (seedId != null) anchorPool(seedId)?.let { pools += Triple(SEED_ORIGIN, 1.0, it) }
+            if (anchored) {
+                SessionTaste
+                    .enjoyedSince(radioStartedAtMs)
+                    .filter { it.id != seedId }
+                    .distinctBy { it.artists.firstOrNull()?.id ?: it.id }
+                    .take(2)
+                    .forEachIndexed { index, song ->
+                        anchorPool(song.id)?.let { pools += Triple(ANCHOR_ORIGIN, if (index == 0) 0.7 else 0.5, it) }
+                    }
+            }
+            val pageIds = pageSongs.mapTo(hashSetOf(), SongItem::id)
+            val extras =
+                eligible(
+                    pools
+                        .flatMap { it.third }
+                        .filter { it.id !in pageIds && !recommendationHistory.wasRecommended(it.id) },
+                )
+            val candidates = (pageSongs + extras).distinctBy(SongItem::id)
+            val coherence = radioCoherence(candidates, pageSongs, pools)
+            val origins =
+                candidates.associate { song ->
+                    song.id to (pools.firstOrNull { pool -> pool.third.any { it.id == song.id } }?.first ?: DRIFT_ORIGIN)
+                }
+            SessionTaste.tagOrigins(origins)
+            candidateCoherence.putAll(coherence)
+            val evidence = loadTasteEvidence(candidates)
+            TasteRanker
+                .rank(candidates, evidence, rankContext(coherence = { coherence[it.id] ?: 0.3 }))
+                .take(RADIO_BATCH_SIZE)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
             Timber.tag(TAG).w(error, "Taste ranking failed, using default order")
-            varyRadioRecommendations(songs, classic = false)
+            varyRadioRecommendations(pageSongs, classic = false)
         }
+
+    private fun radioCoherence(
+        candidates: List<SongItem>,
+        pageSongs: List<SongItem>,
+        pools: List<Triple<String, Double, List<SongItem>>>,
+    ): Map<String, Double> {
+        // Without anchors, YouTube's own order is the best guess: earlier songs sit closer to the seed.
+        fun positionPrior(
+            index: Int,
+            size: Int,
+        ) = if (index < 0 || size == 0) 0.0 else 1.0 - 0.5 * index / size
+        val pageIndex = pageSongs.withIndex().associate { it.value.id to it.index }
+        if (pools.isEmpty()) return candidates.associate { it.id to 0.3 + 0.5 * positionPrior(pageIndex[it.id] ?: -1, pageSongs.size) }
+        val poolIndex = pools.map { (_, _, songs) -> songs.withIndex().associate { it.value.id to it.index } }
+        val poolArtists = pools.map { (_, _, songs) -> songs.flatMapTo(hashSetOf()) { song -> song.artists.mapNotNull { it.id } } }
+        val totalWeight = pools.sumOf { it.second }
+        return candidates.associate { song ->
+            val artistIds = song.artists.mapNotNull { it.id }
+            val anchor =
+                pools.indices.sumOf { i ->
+                    val (_, weight, songs) = pools[i]
+                    val member = 0.6 * positionPrior(poolIndex[i][song.id] ?: -1, songs.size)
+                    val neighbour = if (artistIds.any { it in poolArtists[i] }) 0.4 else 0.0
+                    weight * (member + neighbour)
+                } / totalWeight
+            song.id to (0.8 * anchor + 0.2 * positionPrior(pageIndex[song.id] ?: -1, pageSongs.size)).coerceIn(0.0, 1.0)
+        }
+    }
+
+    private fun rankContext(
+        coherence: (SongItem) -> Double,
+        jitter: Double = 0.12,
+    ) = RankContext(
+        coherence = coherence,
+        discovery = Settings.shared.radioDiscovery,
+        session = SessionTaste.snapshot(),
+        notInterested = NotInterested.artistIds(),
+        hubSeedCount = RadioHubs::seedCount,
+        jitter = jitter,
+    )
+
+    private suspend fun loadTasteEvidence(songs: List<SongItem>): TasteEvidence =
+        withContext(Dispatchers.IO) {
+            val now = System.currentTimeMillis()
+            val songIds = songs.map(SongItem::id).distinct()
+            val artistIds = songs.flatMap { song -> song.artists.mapNotNull { it.id } }.distinct()
+            val dao = database.dao()
+            val likedIds = SongLikeState.likedSongIds.value
+            TasteEvidence.build(
+                events = dao.tasteEvents(songIds, artistIds, now - TASTE_HISTORY_MS),
+                recentEvents = dao.recentTasteEvents(now - RECENT_PLAYS_MS),
+                shortPlays = ShortPlayLog.entries(),
+                songIds = songIds.toSet(),
+                artistIds = artistIds.toSet(),
+                nowMs = now,
+                liked = songIds.filterTo(hashSetOf()) { it in likedIds },
+                saved = dao.savedSongIds(songIds).toSet(),
+                artistLikes = if (artistIds.isEmpty()) emptyMap() else dao.artistLibraryCounts(artistIds).associate { it.id to it.liked },
+                followedArtists = if (artistIds.isEmpty()) emptySet() else dao.followedArtistIds(artistIds).toSet(),
+            )
+        }
+
+    /** Listens to skips, likes and "not interested" and reorders the radio songs still to come. */
+    fun observeTaste() {
+        scope.launch { SongLikeState.newLikes.collect { SessionTaste.onLiked(it) } }
+        scope.launch {
+            merge(SessionTaste.changes, NotInterested.changes).collectLatest {
+                delay(RERANK_DELAY_MS.milliseconds)
+                try {
+                    rerankUpcoming()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    Timber.tag(TAG).w(error, "Radio rerank failed")
+                }
+            }
+        }
+    }
+
+    private suspend fun rerankUpcoming() {
+        if (!Settings.shared.tasteRanking || Settings.shared.classicRecommendations || isFiniteQueue) return
+        if (AndroidDeviceConnect.manager.remote.isFollowing || AndroidListenTogetherManager.isGuestPlaybackLocked) return
+        val sessionId = queueSessionId
+        val before = player.queueSnapshots.value
+        val queue = player.songQueue.value
+        val current = player.currentMediaItemIndex.value
+        val slots = ((current + 1) until queue.size).filter { queue[it].queueSourceTitle.isRecommendationGeneratedQueueSource() }
+        if (slots.size < 2) return
+        val songs = slots.map(queue::get).distinctBy(SongItem::id)
+        val evidence = loadTasteEvidence(songs)
+        if (sessionId != queueSessionId || player.queueSnapshots.value != before) return
+        val ranked = TasteRanker.rank(songs, evidence, rankContext(coherence = { candidateCoherence[it.id] ?: 0.3 }, jitter = 0.0))
+        val keptIds = ranked.mapTo(hashSetOf(), SongItem::id)
+        val removed = slots.filterTo(hashSetOf()) { queue[it].id !in keptIds }
+        if (removed.isNotEmpty()) player.removeQueueItems(removed)
+
+        val updated = player.songQueue.value
+        val updatedCurrent = player.currentMediaItemIndex.value
+        val updatedSlots =
+            ((updatedCurrent + 1) until updated.size).filter { index ->
+                updated[index].queueSourceTitle.isRecommendationGeneratedQueueSource() && updated[index].id in keptIds
+            }
+        val slotByIdQueue = updatedSlots.associateBy { updated[it].id }
+        val rankedSlots = ranked.mapNotNull { slotByIdQueue[it.id] }
+        if (rankedSlots.size != updatedSlots.size) {
+            if (removed.isNotEmpty()) onSave()
+            return
+        }
+        val order = updated.indices.toMutableList()
+        updatedSlots.forEachIndexed { i, slot -> order[slot] = rankedSlots[i] }
+        if (order != updated.indices.toList()) player.reorderQueue(order)
+        if (removed.isNotEmpty() || order != updated.indices.toList()) onSave()
+    }
 
     private fun canBootstrapRecommendations(): Boolean =
         recommendationLockedSessionId != queueSessionId &&
@@ -925,7 +1139,14 @@ internal class AndroidQueueCoordinator(
                     recommendationRequestGeneration,
                 ) && canBootstrapRecommendations()
 
-        val page = freshRadioPage(firstPage, replaceGeneratedSongs, ::isCurrent, requestClassic) ?: return false
+        val page =
+            freshRadioPage(
+                firstPage,
+                replaceGeneratedSongs,
+                ::isCurrent,
+                requestClassic,
+                anchored = selectedChipId == null && !radioQueueExplicitFeed,
+            ) ?: return false
 
         val currentIndex = player.currentMediaItemIndex.value
         val currentQueue = player.songQueue.value

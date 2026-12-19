@@ -25,6 +25,7 @@ import com.metrolist.shared.db.MusicDatabase
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.blocked_artists_count
 import com.metrolist.shared.generated.resources.disliked_song
+import com.metrolist.shared.generated.resources.not_interested_artist_done
 import com.metrolist.shared.generated.resources.refetch
 import com.metrolist.shared.generated.resources.refetch_desc
 import com.metrolist.shared.generated.resources.removed_dislike
@@ -32,6 +33,7 @@ import com.metrolist.shared.generated.resources.share_song
 import com.metrolist.shared.generated.resources.song_updated
 import com.metrolist.shared.generated.resources.suggested_to_host
 import com.metrolist.shared.listentogether.ListenTogetherRoomRole
+import com.metrolist.shared.model.NotInterested
 import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.model.editSongMetadata
 import com.metrolist.shared.model.isPodcast
@@ -88,6 +90,7 @@ fun SongMenu(
     val suggestedToHostText = stringResource(Res.string.suggested_to_host)
 
     val blockedArtistText = pluralStringResource(Res.plurals.blocked_artists_count, 1, 1)
+    val notInterestedText = stringResource(Res.string.not_interested_artist_done)
     val dislikedText = stringResource(Res.string.disliked_song)
     val removedDislikeText = stringResource(Res.string.removed_dislike)
     val context = LocalContext.current
@@ -191,6 +194,13 @@ fun SongMenu(
                                 blockedArtistText,
                                 Toast.LENGTH_SHORT,
                             ).show()
+                    }
+                },
+            onNotInterested =
+                song.artists.firstOrNull { it.id != null }?.id?.let { artistId ->
+                    {
+                        NotInterested.add(artistId)
+                        Toast.makeText(context, notInterestedText, Toast.LENGTH_SHORT).show()
                     }
                 },
             onHideFromLibrary = onHideFromLibrary,

@@ -3,11 +3,15 @@
 package com.metrolist.shared.ui.components
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,8 +32,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -37,9 +43,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
+import androidx.compose.ui.unit.sp
 import com.metrolist.shared.model.PlaylistSongSort
 import com.metrolist.shared.model.SortDirection
 import com.metrolist.shared.model.allowsReordering
+import com.metrolist.shared.settings.Settings
+import com.metrolist.shared.ui.halftone.HalftoneDim
+import com.metrolist.shared.ui.halftone.HalftoneInk
+import com.metrolist.shared.ui.halftone.halftoneCaptionStyle
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.ui.menu.ExpressiveSelectionMenu
 import com.metrolist.shared.ui.menu.trackPressPosition
@@ -71,6 +82,20 @@ fun PlaylistOrderControls(
     val leadingFocusRequester = remember { FocusRequester() }
     val trailingFocusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
+    if (Settings.shared.halftonePlayer) {
+        HalftoneOrderControls(
+            text = text,
+            sort = sort,
+            sortDirection = sortDirection,
+            reorderMode = reorderMode,
+            canReorder = canReorder,
+            onSortChange = onSortChange,
+            onSortDirectionChange = onSortDirectionChange,
+            onReorderModeChange = onReorderModeChange,
+            modifier = modifier,
+        )
+        return
+    }
     Row(
         modifier =
             modifier
@@ -181,6 +206,96 @@ fun PlaylistOrderControls(
             ) {
                 Text(if (reorderMode) text.lock else text.reorder, maxLines = 1, softWrap = false)
             }
+        }
+    }
+}
+
+/** Sort and reorder as quiet mono text, the way the Halftones library header shows them. */
+@Composable
+private fun HalftoneOrderControls(
+    text: PlaylistOrderControlsText,
+    sort: PlaylistSongSort,
+    sortDirection: SortDirection,
+    reorderMode: Boolean,
+    canReorder: Boolean,
+    onSortChange: (PlaylistSongSort) -> Unit,
+    onSortDirectionChange: (SortDirection) -> Unit,
+    onReorderModeChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var sortMenuExpanded by remember { mutableStateOf(false) }
+    var sortMenuOffset by remember { mutableStateOf(IntOffset.Zero) }
+    val caption = halftoneCaptionStyle().copy(fontSize = 12.sp, letterSpacing = 1.5.sp)
+    val rotation by animateFloatAsState(
+        targetValue = if (sortDirection == SortDirection.ASCENDING) 180f else 0f,
+        label = "Playlist sort direction icon rotation",
+    )
+    Row(
+        modifier = modifier.fillMaxWidth().heightIn(min = 44.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.trackPressPosition { sortMenuOffset = it.round() }) {
+            Text(
+                text.sortLabels.getValue(sort).uppercase(),
+                style = caption,
+                color = if (reorderMode) HalftoneDim else HalftoneInk,
+                maxLines = 1,
+                modifier =
+                    Modifier
+                        .clickable(enabled = !reorderMode, role = Role.Button) { sortMenuExpanded = true }
+                        .menuAnchorSemantics(sortMenuExpanded)
+                        .semantics { contentDescription = text.sortOptions }
+                        .padding(vertical = 10.dp),
+            )
+            ExpressiveSelectionMenu(
+                expanded = sortMenuExpanded,
+                onDismissRequest = { sortMenuExpanded = false },
+                anchorOffset = sortMenuOffset,
+                options = text.sortLabels.keys.toList(),
+                selectedOption = sort,
+                optionLabel = { text.sortLabels.getValue(it) },
+                onOptionSelected = { option -> onSortChange(option) },
+            )
+        }
+        if (sort != PlaylistSongSort.ORIGINAL) {
+            Icon(
+                imageVector = MetrolistIcons.Outlined.KeyboardArrowDown,
+                contentDescription = if (sortDirection == SortDirection.ASCENDING) text.descending else text.ascending,
+                tint = HalftoneDim,
+                modifier =
+                    Modifier
+                        .size(36.dp)
+                        .clickable(enabled = !reorderMode, role = Role.Button) {
+                            onSortDirectionChange(
+                                if (sortDirection == SortDirection.ASCENDING) SortDirection.DESCENDING else SortDirection.ASCENDING,
+                            )
+                        }.padding(8.dp)
+                        .graphicsLayer { rotationZ = rotation },
+            )
+        }
+        Spacer(Modifier.weight(1f))
+        if (canReorder) {
+            Text(
+                (if (reorderMode) text.lock else text.reorder).uppercase(),
+                style = caption,
+                color =
+                    if (reorderMode) {
+                        Color.Black
+                    } else if (sort.allowsReordering()) {
+                        HalftoneInk
+                    } else {
+                        HalftoneDim
+                    },
+                maxLines = 1,
+                modifier =
+                    Modifier
+                        .clip(RoundedCornerShape(4.dp))
+                        .then(if (reorderMode) Modifier.background(HalftoneInk) else Modifier)
+                        .clickable(enabled = reorderMode || sort.allowsReordering(), role = Role.Button) {
+                            onReorderModeChange(!reorderMode)
+                        }.semantics { selected = reorderMode }
+                        .padding(horizontal = 10.dp, vertical = 10.dp),
+            )
         }
     }
 }

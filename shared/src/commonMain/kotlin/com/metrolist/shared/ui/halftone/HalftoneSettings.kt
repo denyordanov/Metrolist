@@ -5,6 +5,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,11 +31,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -50,6 +58,10 @@ import com.metrolist.shared.generated.resources.hs_aura_desc
 import com.metrolist.shared.generated.resources.hs_aura_title
 import com.metrolist.shared.generated.resources.hs_bass_desc
 import com.metrolist.shared.generated.resources.hs_bass_title
+import com.metrolist.shared.generated.resources.hs_discovery_desc
+import com.metrolist.shared.generated.resources.hs_discovery_familiar
+import com.metrolist.shared.generated.resources.hs_discovery_new
+import com.metrolist.shared.generated.resources.hs_discovery_title
 import com.metrolist.shared.generated.resources.hs_edge_desc
 import com.metrolist.shared.generated.resources.hs_edge_title
 import com.metrolist.shared.generated.resources.hs_haptics_desc
@@ -76,6 +88,7 @@ import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
+import kotlin.math.roundToInt
 
 private class HalftoneOption(
     val title: StringResource,
@@ -87,6 +100,7 @@ private class HalftoneOption(
 private class HalftoneSection(
     val title: StringResource,
     val options: List<HalftoneOption>,
+    val extra: (@Composable (Color) -> Unit)? = null,
 )
 
 private val sections =
@@ -172,6 +186,7 @@ private val sections =
                         it
                 }),
             ),
+            extra = { accent -> DiscoveryRow(accent) },
         ),
     )
 
@@ -247,6 +262,9 @@ internal fun HalftoneSettingsContent(
                         OptionRow(option, accent)
                     }
                 }
+                section.extra?.let { extra ->
+                    item(key = "extra_$index") { extra(accent) }
+                }
             }
         }
     }
@@ -313,3 +331,76 @@ private fun DotToggle(
         drawCircle(HalftoneDim.copy(alpha = 1f - position), knob - 1.dp.toPx(), Offset(x, y), style = Stroke(1.5.dp.toPx()))
     }
 }
+
+/** Familiar to new, as a row of dots; the lit part shows how far radio leans toward new artists. */
+@Composable
+private fun DiscoveryRow(accent: Color) {
+    val value = Settings.shared.radioDiscovery.coerceIn(0, 100)
+    val position by animateFloatAsState(value / 100f, spring(dampingRatio = 0.8f, stiffness = 400f))
+    val enabled = Settings.shared.tasteRanking
+
+    fun setFrom(
+        x: Float,
+        width: Float,
+    ) {
+        val step = ((x / width).coerceIn(0f, 1f) * DISCOVERY_STEPS).roundToInt()
+        Settings.shared.radioDiscovery = step * 100 / DISCOVERY_STEPS
+    }
+    Column(Modifier.fillMaxWidth().padding(vertical = 12.dp).alpha(if (enabled) 1f else 0.4f)) {
+        Text(
+            stringResource(Res.string.hs_discovery_title),
+            color = HalftoneInk,
+            fontFamily = halftoneGrotesk(),
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 17.sp,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            stringResource(Res.string.hs_discovery_desc),
+            color = HalftoneDim,
+            style = halftoneCaptionStyle().copy(fontSize = 11.sp, lineHeight = 15.sp, letterSpacing = 0.4.sp),
+        )
+        Spacer(Modifier.height(14.dp))
+        Canvas(
+            Modifier
+                .fillMaxWidth()
+                .height(32.dp)
+                .semantics {
+                    progressBarRangeInfo = ProgressBarRangeInfo(value / 100f, 0f..1f, DISCOVERY_STEPS - 1)
+                    if (enabled) {
+                        setProgress { target ->
+                            Settings.shared.radioDiscovery = (target.coerceIn(0f, 1f) * 100).roundToInt()
+                            true
+                        }
+                    }
+                }.pointerInput(enabled) {
+                    if (enabled) detectTapGestures { setFrom(it.x, size.width.toFloat()) }
+                }.pointerInput(enabled) {
+                    if (enabled) detectHorizontalDragGestures { change, _ -> setFrom(change.position.x, size.width.toFloat()) }
+                },
+        ) {
+            val knob = 10.dp.toPx()
+            val startX = knob
+            val endX = size.width - knob
+            val y = size.height / 2
+            val x = startX + (endX - startX) * position
+            val dots = 21
+            for (i in 0 until dots) {
+                val dx = startX + (endX - startX) * i / (dots - 1)
+                val t = i / (dots - 1f)
+                // Dots grow toward the "new" end, and light up up to the knob.
+                val radius = (1.2f + 1.4f * t).dp.toPx()
+                drawCircle(if (dx <= x) lerp(HalftoneDim, accent, t) else HalftoneFaint, radius, Offset(dx, y))
+            }
+            drawCircle(HalftoneInk, knob, Offset(x, y))
+        }
+        Spacer(Modifier.height(6.dp))
+        Row(Modifier.fillMaxWidth()) {
+            Text(stringResource(Res.string.hs_discovery_familiar).uppercase(), color = HalftoneDim, style = halftoneCaptionStyle())
+            Spacer(Modifier.weight(1f))
+            Text(stringResource(Res.string.hs_discovery_new).uppercase(), color = HalftoneDim, style = halftoneCaptionStyle())
+        }
+    }
+}
+
+private const val DISCOVERY_STEPS = 10

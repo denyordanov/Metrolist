@@ -1835,6 +1835,7 @@ class MusicService :
             if (castManager.state.value.isConnected) stopCastPlayback()
         }
         queueCoordinator.observeAutoLoadMore()
+        queueCoordinator.observeTaste()
         serviceScope.launch {
             combine(
                 player.currentPosition

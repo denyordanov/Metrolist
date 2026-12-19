@@ -30,6 +30,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
@@ -80,6 +81,7 @@ import com.metrolist.shared.ui.components.mediumCollectionArtworkSize
 import com.metrolist.shared.ui.components.rememberItemPlayback
 import com.metrolist.shared.ui.components.rememberScrollingFabState
 import com.metrolist.shared.ui.components.totalDurationText
+import com.metrolist.shared.ui.halftone.LocalHeaderThumbnails
 import com.metrolist.shared.ui.haptics.HapticEvent
 import com.metrolist.shared.ui.haptics.rememberMetrolistHaptics
 import com.metrolist.shared.ui.icons.MetrolistIcons
@@ -250,6 +252,7 @@ fun PlaylistContent(
             }
         }
     val displayedSongs = remember(songs, displayedIndices) { displayedIndices?.map(songs::get) ?: songs }
+    val headerThumbnails = remember(songs) { songs.mapNotNull { it.thumbnail }.distinct().take(4) }
     val effectiveSuggestions = suggestions.takeIf { effectiveQuery.isBlank() }.orEmpty()
     val preferQueueItemIdState =
         rememberUpdatedState(
@@ -438,34 +441,36 @@ fun PlaylistContent(
                                     if (loadingHeader != null) {
                                         loadingHeader()
                                     } else {
-                                        PlaylistHeader(
-                                            modifier = Modifier.onSecondaryClick(onMoreOptions),
-                                            playlist = headerPlaylist,
-                                            onEdit = onEdit,
-                                            cover = cover,
-                                            previewThumbnail = previewThumbnail,
-                                            isWide = true,
-                                            songCountLabel = songCountLabel,
-                                            onAuthorClick = onArtistClick,
-                                            fallbackIcon = fallbackIcon,
-                                            actions =
-                                                if (showPlayback || onAddToLibrary != null) {
-                                                    {
-                                                        PlaylistHeaderActions(
-                                                            onPlayAll = onPlayAll,
-                                                            onShuffle = onShuffle,
-                                                            playLabel = text.play,
-                                                            shuffleLabel = text.shuffle,
-                                                            showPlayback = showPlayback,
-                                                            isFavorite = isFavorite,
-                                                            onFavorite = onAddToLibrary,
-                                                            buttonHeight = 48.dp,
-                                                        )
-                                                    }
-                                                } else {
-                                                    null
-                                                },
-                                        )
+                                        CompositionLocalProvider(LocalHeaderThumbnails provides headerThumbnails) {
+                                            PlaylistHeader(
+                                                modifier = Modifier.onSecondaryClick(onMoreOptions),
+                                                playlist = headerPlaylist,
+                                                onEdit = onEdit,
+                                                cover = cover,
+                                                previewThumbnail = previewThumbnail,
+                                                isWide = true,
+                                                songCountLabel = songCountLabel,
+                                                onAuthorClick = onArtistClick,
+                                                fallbackIcon = fallbackIcon,
+                                                actions =
+                                                    if (showPlayback || onAddToLibrary != null) {
+                                                        {
+                                                            PlaylistHeaderActions(
+                                                                onPlayAll = onPlayAll,
+                                                                onShuffle = onShuffle,
+                                                                playLabel = text.play,
+                                                                shuffleLabel = text.shuffle,
+                                                                showPlayback = showPlayback,
+                                                                isFavorite = isFavorite,
+                                                                onFavorite = onAddToLibrary,
+                                                                buttonHeight = 48.dp,
+                                                            )
+                                                        }
+                                                    } else {
+                                                        null
+                                                    },
+                                            )
+                                        }
                                     }
                                 }
                             },
@@ -638,41 +643,43 @@ fun PlaylistContent(
                                     if (loadingHeader != null) {
                                         loadingHeader()
                                     } else {
-                                        PlaylistHeader(
-                                            modifier = Modifier.onSecondaryClick(onMoreOptions),
-                                            playlist = headerPlaylist,
-                                            titleModifier =
-                                                Modifier.onGloballyPositioned {
-                                                    titleBottom =
-                                                        it.positionInWindow().y + it.size.height
-                                                },
-                                            onEdit = onEdit,
-                                            cover = cover,
-                                            previewThumbnail = previewThumbnail,
-                                            isWide = false,
-                                            songCountLabel = songCountLabel,
-                                            onAuthorClick = onArtistClick,
-                                            fallbackIcon = fallbackIcon,
-                                            isMedium = isMedium,
-                                            mediumArtworkSize = mediumArtworkSize,
-                                            actions =
-                                                if (showPlayback || onAddToLibrary != null) {
-                                                    {
-                                                        PlaylistHeaderActions(
-                                                            onPlayAll = onPlayAll,
-                                                            onShuffle = onShuffle,
-                                                            playLabel = text.play,
-                                                            shuffleLabel = text.shuffle,
-                                                            showPlayback = showPlayback,
-                                                            isFavorite = isFavorite,
-                                                            onFavorite = onAddToLibrary,
-                                                            buttonHeight = 40.dp,
-                                                        )
-                                                    }
-                                                } else {
-                                                    null
-                                                },
-                                        )
+                                        CompositionLocalProvider(LocalHeaderThumbnails provides headerThumbnails) {
+                                            PlaylistHeader(
+                                                modifier = Modifier.onSecondaryClick(onMoreOptions),
+                                                playlist = headerPlaylist,
+                                                titleModifier =
+                                                    Modifier.onGloballyPositioned {
+                                                        titleBottom =
+                                                            it.positionInWindow().y + it.size.height
+                                                    },
+                                                onEdit = onEdit,
+                                                cover = cover,
+                                                previewThumbnail = previewThumbnail,
+                                                isWide = false,
+                                                songCountLabel = songCountLabel,
+                                                onAuthorClick = onArtistClick,
+                                                fallbackIcon = fallbackIcon,
+                                                isMedium = isMedium,
+                                                mediumArtworkSize = mediumArtworkSize,
+                                                actions =
+                                                    if (showPlayback || onAddToLibrary != null) {
+                                                        {
+                                                            PlaylistHeaderActions(
+                                                                onPlayAll = onPlayAll,
+                                                                onShuffle = onShuffle,
+                                                                playLabel = text.play,
+                                                                shuffleLabel = text.shuffle,
+                                                                showPlayback = showPlayback,
+                                                                isFavorite = isFavorite,
+                                                                onFavorite = onAddToLibrary,
+                                                                buttonHeight = 40.dp,
+                                                            )
+                                                        }
+                                                    } else {
+                                                        null
+                                                    },
+                                            )
+                                        }
                                     }
                                 }
                             }
