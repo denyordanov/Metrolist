@@ -409,6 +409,7 @@ fun MiniPlayer(
                 },
                 modifier = Modifier.graphicsLayer { translationX = dragOffset.value.x },
             )
+            return
         } else if (isExpressiveMiniPlayer) {
             val database: MusicDatabase = koinInject()
             val artist = song.artists.firstOrNull { !it.id.isNullOrBlank() }

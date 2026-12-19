@@ -9,11 +9,16 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
@@ -29,11 +34,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.ui.LocalIsTv
+import com.metrolist.shared.ui.halftone.halftoneCaptionStyle
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.ui.navigation.navigationPopupSource
 import com.metrolist.shared.ui.tv.tvFocusHighlight
@@ -157,6 +167,11 @@ fun ScrollingAddButton(
         exit = fadeOut(effects) + slideOutVertically(spatial) { it / 2 },
     ) {
         Box {
+            if (Settings.shared.halftonePlayer) {
+                HalftoneAddButton(label = label, expanded = expanded, onClick = onClick)
+                content()
+                return@Box
+            }
             FloatingActionButton(
                 onClick = onClick,
                 modifier =
@@ -180,6 +195,45 @@ fun ScrollingAddButton(
                 }
             }
             content()
+        }
+    }
+}
+
+/** White circle with a plus that stretches into a pill with the label in mono, matching the player's play button. */
+@Composable
+private fun HalftoneAddButton(
+    label: String,
+    expanded: Boolean,
+    onClick: () -> Unit,
+) {
+    val labelSpatial = MaterialTheme.motionScheme.fastSpatialSpec<IntSize>()
+    val effects = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+    Row(
+        Modifier
+            .height(52.dp)
+            .clip(CircleShape)
+            .background(Color.White)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 15.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            MetrolistIcons.Default.Add,
+            contentDescription = label.takeUnless { expanded },
+            tint = Color.Black,
+            modifier = Modifier.size(22.dp),
+        )
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandHorizontally(labelSpatial, expandFrom = Alignment.Start) + fadeIn(effects),
+            exit = shrinkHorizontally(labelSpatial, shrinkTowards = Alignment.Start) + fadeOut(effects),
+        ) {
+            Text(
+                label.uppercase(),
+                color = Color.Black,
+                style = halftoneCaptionStyle().copy(fontSize = 12.sp, letterSpacing = 1.5.sp),
+                modifier = Modifier.padding(start = 10.dp, end = 4.dp),
+            )
         }
     }
 }

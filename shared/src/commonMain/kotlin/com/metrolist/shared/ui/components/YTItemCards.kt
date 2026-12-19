@@ -121,6 +121,7 @@ import com.metrolist.shared.settings.displayName
 import com.metrolist.shared.settings.displayTitle
 import com.metrolist.shared.state.SongMetadataState
 import com.metrolist.shared.ui.components.images.AsyncImage
+import com.metrolist.shared.ui.halftone.halftoneCaptionStyle
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.ui.menu.artworkMenuActions
 import com.metrolist.shared.ui.menu.onSecondaryClick
@@ -1164,6 +1165,7 @@ fun GridCard(
     isPlaying: Boolean = false,
 ) {
     val isArtist = artistId != null
+    val halftone = Settings.shared.halftonePlayer
     Column(
         Modifier.fillMaxWidth(),
         horizontalAlignment = if (isArtist) Alignment.CenterHorizontally else Alignment.Start,
@@ -1176,8 +1178,10 @@ fun GridCard(
                 cover = cover,
                 localArtwork = localArtwork,
                 iconSize = 56.dp,
-                cornerRadius = uiEnhanced(ThumbnailCornerRadius, 12.dp),
-                shape = artistId?.let { artistArtworkShape(it) } ?: RoundedCornerShape(uiEnhanced(ThumbnailCornerRadius, 12.dp)),
+                cornerRadius = if (halftone) 6.dp else uiEnhanced(ThumbnailCornerRadius, 12.dp),
+                shape =
+                    artistId?.let { artistArtworkShape(it) }
+                        ?: RoundedCornerShape(if (halftone) 6.dp else uiEnhanced(ThumbnailCornerRadius, 12.dp)),
                 iconModifier = iconModifier,
                 overlay = artworkOverlay,
                 isPlaylistArtwork = isPlaylistArtwork,
@@ -1199,8 +1203,8 @@ fun GridCard(
         )
         if (subtitle.isNotEmpty()) {
             Text(
-                subtitle,
-                style = MaterialTheme.typography.labelSmall.copy(lineHeight = 12.sp),
+                if (halftone) subtitle.uppercase() else subtitle,
+                style = if (halftone) halftoneCaptionStyle() else MaterialTheme.typography.labelSmall.copy(lineHeight = 12.sp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -1262,8 +1266,15 @@ fun ListCard(
             )
             if (subtitle.isNotEmpty()) {
                 Text(
-                    subtitle,
-                    style = MaterialTheme.typography.labelSmall.copy(lineHeight = 12.sp),
+                    if (Settings.shared.halftonePlayer) subtitle.uppercase() else subtitle,
+                    style =
+                        if (Settings.shared.halftonePlayer) {
+                            halftoneCaptionStyle()
+                        } else {
+                            MaterialTheme.typography.labelSmall.copy(
+                                lineHeight = 12.sp,
+                            )
+                        },
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

@@ -5,7 +5,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.ui.graphics.Color
 
 /** Pure black and white with greys, used app-wide by the halftone look in place of Material You colours. */
-internal val HalftoneColorScheme: ColorScheme =
+val HalftoneColorScheme: ColorScheme =
     darkColorScheme(
         primary = Color.White,
         onPrimary = Color.Black,

@@ -106,6 +106,8 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
@@ -325,6 +327,7 @@ import com.metrolist.shared.ui.components.UnavailableSongSnackbar
 import com.metrolist.shared.ui.components.lyrics.LyricsTranslationSnackbar
 import com.metrolist.shared.ui.components.rememberBottomSheetState
 import com.metrolist.shared.ui.design.expressive.components.ExpressiveMiniPlayerHeight
+import com.metrolist.shared.ui.halftone.halftoneGreeting
 import com.metrolist.shared.ui.haptics.HapticEvent
 import com.metrolist.shared.ui.haptics.rememberMetrolistHaptics
 import com.metrolist.shared.ui.icons.MetrolistIcons
@@ -1499,7 +1502,13 @@ fun MetrolistApp(
                                                         title =
                                                             when (displayedTopBarRoute) {
                                                                 Screen.Home -> {
-                                                                    stringResource(Res.string.home)
+                                                                    if (Settings.shared.halftonePlayer) {
+                                                                        halftoneGreeting()
+                                                                    } else {
+                                                                        stringResource(
+                                                                            Res.string.home,
+                                                                        )
+                                                                    }
                                                                 }
 
                                                                 Screen.Library -> {
@@ -1593,7 +1602,9 @@ fun MetrolistApp(
                                                             )
                                                         }
                                                     }
-                                                    if (Settings.shared.listenTogetherEnabled && Screen.ListenTogether !in railScreens) {
+                                                    if (Settings.shared.listenTogetherEnabled && !Settings.shared.halftonePlayer &&
+                                                        Screen.ListenTogether !in railScreens
+                                                    ) {
                                                         TopBarIconButton(
                                                             floating = useFloatingTopBar,
                                                             onClick = { navigator.navigate(Screen.ListenTogether) },
@@ -2138,6 +2149,8 @@ private fun ListenTogetherPlaybackRequestHandler(playerConnection: PlayerConnect
     }
 }
 
+private val MonochromeFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
+
 @Composable
 private fun TopBarProfileAvatar(
     accountName: String,
@@ -2184,6 +2197,7 @@ private fun TopBarProfileAvatar(
                         avatarReady = true
                     },
                     onError = { avatarReady = true },
+                    colorFilter = if (Settings.shared.halftonePlayer) MonochromeFilter else null,
                     modifier = Modifier.fillMaxSize().clip(CircleShape),
                 )
             } else {

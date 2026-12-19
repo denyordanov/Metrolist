@@ -200,6 +200,22 @@ interface SongDao {
     @Query("SELECT COUNT(1) FROM song WHERE liked")
     fun likedSongsCount(): Flow<Int>
 
+    // Recent covers per collection, for the halftone library mosaics.
+    @Query("SELECT thumbnailUrl FROM song WHERE liked AND thumbnailUrl IS NOT NULL ORDER BY likedDate DESC LIMIT 4")
+    fun likedCoverUrls(): Flow<List<String>>
+
+    @Query("SELECT thumbnailUrl FROM song WHERE isDownloaded AND thumbnailUrl IS NOT NULL ORDER BY dateDownload DESC LIMIT 4")
+    fun downloadedCoverUrls(): Flow<List<String>>
+
+    @Query("SELECT thumbnailUrl FROM song WHERE totalPlayTime > 0 AND thumbnailUrl IS NOT NULL ORDER BY totalPlayTime DESC LIMIT 4")
+    fun topCoverUrls(): Flow<List<String>>
+
+    @Query("SELECT thumbnailUrl FROM song WHERE isCached AND thumbnailUrl IS NOT NULL ORDER BY dateModified DESC LIMIT 4")
+    fun cachedCoverUrls(): Flow<List<String>>
+
+    @Query("SELECT thumbnailUrl FROM song WHERE isUploaded AND thumbnailUrl IS NOT NULL ORDER BY inLibrary DESC LIMIT 4")
+    fun uploadedCoverUrls(): Flow<List<String>>
+
     @Transaction
     @Query(
         "SELECT song.* FROM song JOIN song_album_map ON song.id = song_album_map.songId WHERE song_album_map.albumId = :albumId ORDER BY song_album_map.`index`",

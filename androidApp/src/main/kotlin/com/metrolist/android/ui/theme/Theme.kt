@@ -39,6 +39,7 @@ import com.metrolist.android.utils.isAndroidTv
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.ui.LocalIsTv
 import com.metrolist.shared.ui.components.FocusOutlineProvider
+import com.metrolist.shared.ui.halftone.HalftoneColorScheme
 import com.metrolist.shared.ui.haptics.MetrolistHapticsProvider
 import com.metrolist.shared.ui.theme.DefaultThemeColor
 import com.metrolist.shared.ui.theme.LocalPlayerDarkThemeColorScheme
@@ -150,9 +151,12 @@ fun MetrolistTheme(
             }
         }
 
+    val halftone = Settings.shared.halftonePlayer
     val colorScheme =
-        remember(baseColorScheme, pureBlack, darkTheme) {
-            if (darkTheme && pureBlack) {
+        remember(baseColorScheme, pureBlack, darkTheme, halftone) {
+            if (halftone) {
+                HalftoneColorScheme
+            } else if (darkTheme && pureBlack) {
                 baseColorScheme.pureBlack()
             } else {
                 baseColorScheme

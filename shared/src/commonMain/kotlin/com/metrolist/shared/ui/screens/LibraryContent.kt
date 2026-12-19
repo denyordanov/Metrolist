@@ -6,13 +6,18 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.BoundsTransform
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,10 +31,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
@@ -74,14 +81,17 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.metrolist.shared.constants.AlbumFilter
+import com.metrolist.shared.constants.GridCaptionSafeSpace
 import com.metrolist.shared.constants.GridRowSpacing
 import com.metrolist.shared.constants.GridScreenPadding
 import com.metrolist.shared.constants.GridTileSpacing
@@ -148,6 +158,12 @@ import com.metrolist.shared.ui.components.libraryArtwork
 import com.metrolist.shared.ui.components.libraryCover
 import com.metrolist.shared.ui.components.menuAnchorSemantics
 import com.metrolist.shared.ui.components.rememberItemPlayback
+import com.metrolist.shared.ui.halftone.HalftoneCollectionCover
+import com.metrolist.shared.ui.halftone.HalftoneDim
+import com.metrolist.shared.ui.halftone.HalftoneInk
+import com.metrolist.shared.ui.halftone.LocalCollectionThumbnails
+import com.metrolist.shared.ui.halftone.halftoneGrotesk
+import com.metrolist.shared.ui.halftone.halftoneMono
 import com.metrolist.shared.ui.haptics.HapticEvent
 import com.metrolist.shared.ui.haptics.rememberMetrolistHaptics
 import com.metrolist.shared.ui.icons.MetrolistIcons
@@ -814,6 +830,10 @@ private fun LibraryHeader(
     onFilterChange: (LibraryFilter?) -> Unit,
     onGridViewChange: (Boolean) -> Unit,
 ) {
+    if (Settings.shared.halftonePlayer) {
+        HalftoneLibraryHeader(text, selectedFilter, isGridView, sortType, isSearchOpen, onSearchToggle, onFilterChange, onGridViewChange)
+        return
+    }
     var sortExpanded by remember { mutableStateOf(false) }
     var sortMenuOffset by remember { mutableStateOf(IntOffset.Zero) }
     var gridSizeExpanded by remember { mutableStateOf(false) }
@@ -1102,6 +1122,10 @@ private fun AutoPlaylistItem(
     isGridView: Boolean,
     artworkModifier: Modifier,
 ) {
+    if (Settings.shared.halftonePlayer && Settings.shared.collectionCovers[playlist.type] == null) {
+        HalftoneAutoPlaylistCard(playlist, isGridView, artworkModifier)
+        return
+    }
     if (isGridView) {
         Box(Modifier.fillMaxWidth()) {
             GridCard(
@@ -1509,5 +1533,232 @@ private data class LibraryGridCells(
                 GridCells.Adaptive((360f / columns).dp)
             }
         return with(cells) { calculateCrossAxisCellSizes(availableSize, spacing) }
+    }
+}
+
+@Composable
+private fun HalftoneAutoPlaylistCard(
+    playlist: LibraryAutoPlaylist,
+    isGridView: Boolean,
+    artworkModifier: Modifier,
+) {
+    val thumbnails = LocalCollectionThumbnails.current[playlist.type].orEmpty()
+    val grotesk = halftoneGrotesk()
+    val mono = halftoneMono()
+    val caption: @Composable (Modifier) -> Unit = { modifier ->
+        Column(modifier) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    playlist.title,
+                    color = HalftoneInk,
+                    fontFamily = grotesk,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                playlist.badge?.let { badge ->
+                    Spacer(Modifier.width(6.dp))
+                    Text(badge.uppercase(), color = HalftoneInk, fontFamily = mono, fontSize = 9.sp, letterSpacing = 1.sp)
+                }
+            }
+            Text(
+                playlist.subtitle.uppercase(),
+                color = HalftoneDim,
+                fontFamily = mono,
+                fontSize = 10.sp,
+                letterSpacing = 1.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+    if (isGridView) {
+        Column(Modifier.fillMaxWidth()) {
+            HalftoneCollectionCover(thumbnails, playlist.icon, artworkModifier)
+            Spacer(Modifier.height(8.dp))
+            caption(Modifier.fillMaxWidth())
+            Spacer(Modifier.height(GridCaptionSafeSpace))
+        }
+    } else {
+        Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+            HalftoneCollectionCover(thumbnails, playlist.icon, Modifier.size(56.dp).then(artworkModifier))
+            Spacer(Modifier.width(12.dp))
+            caption(Modifier.weight(1f))
+        }
+    }
+}
+
+/** Library controls in the halftone look: text tabs with a dot under the selected one, plain sort and view toggles. */
+@Composable
+private fun HalftoneLibraryHeader(
+    text: LibraryContentText,
+    selectedFilter: LibraryFilter?,
+    isGridView: Boolean,
+    sortType: LibrarySortType,
+    isSearchOpen: Boolean,
+    onSearchToggle: () -> Unit,
+    onFilterChange: (LibraryFilter?) -> Unit,
+    onGridViewChange: (Boolean) -> Unit,
+) {
+    var sortExpanded by remember { mutableStateOf(false) }
+    var sortMenuOffset by remember { mutableStateOf(IntOffset.Zero) }
+    val sortingFilter = selectedFilter?.let { LibraryFilterType.valueOf(it.name) } ?: LibraryFilterType.ALL
+    val sorting = Settings.shared.librarySorting(sortingFilter)
+    val ascending = sorting.direction == SortDirection.ASCENDING
+    val filterOptions =
+        LibraryFilter.entries.filterNot { it == LibraryFilter.TRACKS || (it == LibraryFilter.PODCASTS && Settings.shared.hidePodcasts) } +
+            LibraryFilter.TRACKS
+    val grotesk = halftoneGrotesk()
+    Column(Modifier.fillMaxWidth().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(22.dp),
+        ) {
+            filterOptions.forEach { filter ->
+                HalftoneTab(
+                    label = text.filterLabels.getValue(filter),
+                    selected = selectedFilter == filter,
+                    onClick = { onFilterChange(if (selectedFilter == filter) null else filter) },
+                )
+            }
+            if (selectedFilter == LibraryFilter.ALBUMS) {
+                AlbumFilter.entries.forEach { filter ->
+                    HalftoneTab(
+                        label =
+                            stringResource(
+                                when (filter) {
+                                    AlbumFilter.LIKED -> Res.string.liked
+                                    AlbumFilter.LIBRARY -> Res.string.filter_library
+                                },
+                            ),
+                        selected = Settings.shared.albumFilter == filter,
+                        small = true,
+                        onClick = { Settings.shared.albumFilter = filter },
+                    )
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.trackPressPosition { sortMenuOffset = it.round() }) {
+                Text(
+                    text.sortLabels.getValue(sortType),
+                    color = HalftoneDim,
+                    fontFamily = grotesk,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 15.sp,
+                    maxLines = 1,
+                    modifier =
+                        Modifier
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                            ) { sortExpanded = true }
+                            .menuAnchorSemantics(sortExpanded)
+                            .padding(vertical = 8.dp),
+                )
+                ExpressiveSelectionMenu(
+                    expanded = sortExpanded,
+                    onDismissRequest = { sortExpanded = false },
+                    anchorOffset = sortMenuOffset,
+                    options = LibrarySortType.entries.filter { it.isAvailableFor(selectedFilter) },
+                    selectedOption = sortType,
+                    optionLabel = { text.sortLabels.getValue(it) },
+                    onOptionSelected = { option ->
+                        Settings.shared.setLibrarySorting(
+                            sortingFilter,
+                            LibrarySorting(LibraryContentSort.valueOf(option.name), option.defaultDirection),
+                        )
+                    },
+                )
+            }
+            if (sortType != LibrarySortType.MANUAL) {
+                val rotation by animateFloatAsState(if (ascending) 180f else 0f)
+                Box(
+                    Modifier
+                        .size(36.dp)
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                            Settings.shared.setLibrarySorting(
+                                sortingFilter,
+                                sorting.copy(direction = if (ascending) SortDirection.DESCENDING else SortDirection.ASCENDING),
+                            )
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        MetrolistIcons.Outlined.KeyboardArrowDown,
+                        contentDescription =
+                            stringResource(
+                                if (ascending) Res.string.playlist_direction_descending else Res.string.playlist_direction_ascending,
+                            ),
+                        tint = HalftoneDim,
+                        modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = rotation },
+                    )
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            HalftoneToggleIcon(
+                if (isSearchOpen) MetrolistIcons.Default.Close else MetrolistIcons.Default.Search,
+                text.search,
+                selected = isSearchOpen,
+                onClick = onSearchToggle,
+            )
+            HalftoneToggleIcon(MetrolistIcons.AutoMirrored.Outlined.List, text.list, selected = !isGridView) { onGridViewChange(false) }
+            HalftoneToggleIcon(MetrolistIcons.Default.GridView, text.grid, selected = isGridView) { onGridViewChange(true) }
+        }
+    }
+}
+
+@Composable
+private fun HalftoneTab(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    small: Boolean = false,
+) {
+    val color by animateColorAsState(if (selected) HalftoneInk else HalftoneDim)
+    val dot by animateFloatAsState(if (selected) 1f else 0f, spring(dampingRatio = 0.5f))
+    Column(
+        Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            label,
+            color = color,
+            fontFamily = halftoneGrotesk(),
+            fontWeight = if (small) FontWeight.Medium else FontWeight.SemiBold,
+            fontSize = if (small) 15.sp else 20.sp,
+            maxLines = 1,
+        )
+        Spacer(Modifier.height(4.dp))
+        Box(
+            Modifier
+                .size(5.dp)
+                .graphicsLayer {
+                    scaleX = dot
+                    scaleY = dot
+                    alpha = dot
+                }.clip(CircleShape)
+                .background(HalftoneInk),
+        )
+    }
+}
+
+@Composable
+private fun HalftoneToggleIcon(
+    icon: ImageVector,
+    description: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val tint by animateColorAsState(if (selected) HalftoneInk else HalftoneDim)
+    Box(
+        Modifier
+            .size(40.dp)
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = description, tint = tint, modifier = Modifier.size(22.dp))
     }
 }

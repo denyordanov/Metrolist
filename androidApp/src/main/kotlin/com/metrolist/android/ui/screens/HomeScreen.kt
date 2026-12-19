@@ -91,6 +91,7 @@ import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.model.YTItem
 import com.metrolist.shared.model.isAvailableOffline
 import com.metrolist.shared.settings.LibraryFilterType
+import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.ui.LocalIsTv
 import com.metrolist.shared.ui.components.ChipShelf
 import com.metrolist.shared.ui.components.HomeLoadingPlaceholder
@@ -387,6 +388,8 @@ fun HomeScreen(
                         }
                     }
 
+                    Settings.shared.halftonePlayer -> {}
+
                     else -> {
                         item {
                             ChipShelf(
@@ -439,7 +442,7 @@ fun HomeScreen(
             homeContent()
         }
 
-        if (!isTv) {
+        if (!isTv && !Settings.shared.halftonePlayer) {
             HomeFloatingActions(
                 visibleState = showFloatingActions,
                 bottomInsetState = floatingActionsBottomInset,

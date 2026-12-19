@@ -87,6 +87,7 @@ import com.metrolist.shared.constants.currentGridThumbnailHeight
 import com.metrolist.shared.constants.gridCaptionHeight
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.artist_play_all
+import com.metrolist.shared.generated.resources.keep_listening
 import com.metrolist.shared.generated.resources.refreshing
 import com.metrolist.shared.model.AlbumItem
 import com.metrolist.shared.model.ArtistItem
@@ -114,6 +115,8 @@ import com.metrolist.shared.ui.components.YTGridItem
 import com.metrolist.shared.ui.components.YTListItem
 import com.metrolist.shared.ui.components.carouselArtworkShape
 import com.metrolist.shared.ui.components.rememberItemPlayback
+import com.metrolist.shared.ui.halftone.HalftoneHomeHero
+import com.metrolist.shared.ui.halftone.HalftoneSectionHeader
 import com.metrolist.shared.ui.navigation.AdaptiveWidthBreakpoint
 import com.metrolist.shared.ui.navigation.ContentMaxWidth
 import com.metrolist.shared.ui.navigation.prefersHorizontalShelves
@@ -240,8 +243,28 @@ fun HomeContent(
         val isWide = maxWidth.widthBreakpoint >= AdaptiveWidthBreakpoint.EXPANDED
         val contentWidth = if (isWide) minOf(maxWidth, ContentMaxWidth) else maxWidth
         val horizontalShelves = prefersHorizontalShelves(maxWidth, maxHeight)
-        val effectiveShelves =
+        val builtShelves =
             shelves ?: (shelfCache ?: localShelfCache).build(uiState, text, maxWidth)
+        val halftone = Settings.shared.halftonePlayer && !isWide
+        val hero = remember(builtShelves, halftone) { if (halftone) pickHalftoneHero(builtShelves) else null }
+        val effectiveShelves =
+            remember(builtShelves, hero, halftone) {
+                if (!halftone) {
+                    builtShelves
+                } else {
+                    builtShelves
+                        .filter { it.style != HomeShelfStyle.MOOD_AND_GENRES }
+                        .map { shelf ->
+                            if (hero != null &&
+                                shelf.key == hero.first.key
+                            ) {
+                                shelf.copy(items = shelf.items - hero.second)
+                            } else {
+                                shelf
+                            }
+                        }.filter { it.items.isNotEmpty() }
+                }
+            }
 
         DragScrollableColumn(
             state = listState,
@@ -251,6 +274,20 @@ fun HomeContent(
             verticalArrangement = Arrangement.spacedBy(if (isWide) 16.dp else 8.dp),
         ) {
             header?.invoke(this, horizontalShelves)
+
+            hero?.let { (_, item) ->
+                item(key = "halftone_hero_${item.id}", contentType = "halftone_hero") {
+                    HalftoneHomeHero(
+                        thumbnailUrl = checkNotNull(item.thumbnail),
+                        kicker = stringResource(Res.string.keep_listening),
+                        title = item.title,
+                        subtitle = homeCardSubtitle(item),
+                        onClick = { onItemClick(item) },
+                        onLongClick = onItemLongClick?.let { handler -> { handler(item) } },
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                }
+            }
 
             renderHomeShelves(
                 shelves = effectiveShelves,
@@ -437,7 +474,8 @@ fun LazyListScope.renderHomeShelves(
     itemPlacementSpec: FiniteAnimationSpec<IntOffset>? = null,
     itemFadeOutSpec: FiniteAnimationSpec<Float>? = null,
 ) {
-    shelves.forEach { shelf ->
+    shelves.forEachIndexed { shelfIndex, shelf ->
+        val number = shelfIndex + 1
         shelf.chipTitle?.let { title ->
             item(key = "${shelf.key}_chip_header", contentType = "home_chip_header") {
                 Box(
@@ -487,6 +525,7 @@ fun LazyListScope.renderHomeShelves(
                             isItemEnabled,
                             isWide,
                             onPlaySongs,
+                            number,
                         )
                     }
                 }
@@ -522,7 +561,7 @@ fun LazyListScope.renderHomeShelves(
                     }
                 }
             }
-            return@forEach
+            return@forEachIndexed
         }
         item(key = shelf.key, contentType = shelf.style) {
             Box(
@@ -562,6 +601,7 @@ fun LazyListScope.renderHomeShelves(
                         speedDialSurpriseAtEndOfFirstPage = speedDialSurpriseAtEndOfFirstPage,
                         isWide = isWide,
                         contentWidth = contentWidth,
+                        number = number,
                     )
                 }
             }
@@ -595,6 +635,7 @@ internal fun DefaultHomeShelf(
     isWide: Boolean = false,
     onPlaySongs: ((List<SongItem>) -> Unit)? = null,
     contentWidth: Dp? = null,
+    number: Int = 0,
 ) {
     val isVideoShelf = shelf.style != HomeShelfStyle.SPEED_DIAL && !shelf.compactRows && shelf.items.isVideoShelf()
     Column(Modifier.fillMaxWidth()) {
@@ -608,6 +649,7 @@ internal fun DefaultHomeShelf(
             isItemEnabled,
             isWide,
             onPlaySongs,
+            number,
         )
 
         if (isVideoShelf) {
@@ -712,6 +754,7 @@ private fun HomeShelfHeader(
     isItemEnabled: (YTItem) -> Boolean,
     isWide: Boolean,
     onPlaySongs: ((List<SongItem>) -> Unit)?,
+    number: Int = 0,
 ) {
     val songs =
         remember(shelf.items, shelf.headerAction, isItemEnabled) {
@@ -728,6 +771,39 @@ private fun HomeShelfHeader(
             }
         }
     val isLibraryAlbums = shelf.headerAction == HomeShelfHeaderAction.LIBRARY && shelf.browseId?.startsWith("FEmusic_library") == true
+    val headerClick: (() -> Unit)? =
+        if (shelf.items.isNotEmpty() || shelf.headerAction == HomeShelfHeaderAction.BROWSE || isLibraryAlbums) {
+            when (shelf.headerNavigationAction(onLocalShelfClick != null)) {
+                HomeShelfHeaderAction.BROWSE -> {
+                    shelf.browseId?.takeIf(String::isNotBlank)?.let { id ->
+                        { onItemClick(BrowseItem(id, shelf.title, params = shelf.params)) }
+                    }
+                }
+
+                HomeShelfHeaderAction.LIBRARY -> {
+                    onLibraryClick?.let { click -> { click(LibraryFilterType.ALBUMS.takeIf { isLibraryAlbums }) } }
+                }
+
+                HomeShelfHeaderAction.LOCAL -> {
+                    onLocalShelfClick?.let { click -> { click(shelf) } }
+                }
+
+                else -> {
+                    null
+                }
+            }
+        } else {
+            null
+        }
+    if (Settings.shared.halftonePlayer) {
+        HalftoneSectionHeader(
+            number = number,
+            title = shelf.headerTitle ?: shelf.title,
+            onClick = headerClick,
+            modifier = Modifier.padding(horizontal = if (isWide) 24.dp else 16.dp),
+        )
+        return
+    }
     SectionTitle(
         title = shelf.headerTitle ?: shelf.title,
         label = shelf.label,
@@ -735,30 +811,7 @@ private fun HomeShelfHeader(
         isArtistEndpoint = shelf.headerArtistId != null,
         artworkSeed = shelf.headerArtistId.orEmpty(),
         modifier = Modifier.padding(horizontal = if (isWide) 24.dp else 16.dp),
-        onClick =
-            if (shelf.items.isNotEmpty() || shelf.headerAction == HomeShelfHeaderAction.BROWSE || isLibraryAlbums) {
-                when (shelf.headerNavigationAction(onLocalShelfClick != null)) {
-                    HomeShelfHeaderAction.BROWSE -> {
-                        shelf.browseId?.takeIf(String::isNotBlank)?.let { id ->
-                            { onItemClick(BrowseItem(id, shelf.title, params = shelf.params)) }
-                        }
-                    }
-
-                    HomeShelfHeaderAction.LIBRARY -> {
-                        onLibraryClick?.let { click -> { click(LibraryFilterType.ALBUMS.takeIf { isLibraryAlbums }) } }
-                    }
-
-                    HomeShelfHeaderAction.LOCAL -> {
-                        onLocalShelfClick?.let { click -> { click(shelf) } }
-                    }
-
-                    else -> {
-                        null
-                    }
-                }
-            } else {
-                null
-            },
+        onClick = headerClick,
         playAllLabel = stringResource(Res.string.artist_play_all),
         onPlayAllClick =
             onPlaySongs?.takeIf { shelf.headerAction == HomeShelfHeaderAction.PLAY_ALL && songs.isNotEmpty() }?.let { play ->
@@ -1255,3 +1308,13 @@ internal fun homeCardSubtitle(item: YTItem): String? =
             null
         }
     }?.takeIf(String::isNotBlank)
+
+// The first song, album or playlist with a real cover leads the magazine layout.
+private fun pickHalftoneHero(shelves: List<HomeShelf>): Pair<HomeShelf, YTItem>? {
+    for (shelf in shelves) {
+        if (shelf.style == HomeShelfStyle.MOOD_AND_GENRES) continue
+        val item = shelf.items.firstOrNull { it.thumbnail?.startsWith("http") == true && !it.isUnavailable } ?: continue
+        return shelf to item
+    }
+    return null
+}
