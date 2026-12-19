@@ -246,7 +246,8 @@ fun HomeContent(
         val builtShelves =
             shelves ?: (shelfCache ?: localShelfCache).build(uiState, text, maxWidth)
         val halftone = Settings.shared.halftonePlayer && !isWide
-        val hero = remember(builtShelves, halftone) { if (halftone) pickHalftoneHero(builtShelves) else null }
+        val heroEnabled = halftone && Settings.shared.halftoneHomeHero
+        val hero = remember(builtShelves, heroEnabled) { if (heroEnabled) pickHalftoneHero(builtShelves) else null }
         val effectiveShelves =
             remember(builtShelves, hero, halftone) {
                 if (!halftone) {

@@ -115,7 +115,16 @@ import com.metrolist.shared.constants.GitHubNTransformConfigUrlKey
 import com.metrolist.shared.constants.GitHubNTransformEnabledKey
 import com.metrolist.shared.constants.GlobalLyricsOffsetMsKey
 import com.metrolist.shared.constants.GridItemSizeKey
+import com.metrolist.shared.constants.HalftoneAccentFromCoverKey
 import com.metrolist.shared.constants.HalftoneAccentKey
+import com.metrolist.shared.constants.HalftoneAuraKey
+import com.metrolist.shared.constants.HalftoneBassReactiveKey
+import com.metrolist.shared.constants.HalftoneDotScrubberKey
+import com.metrolist.shared.constants.HalftoneEdgeGlowKey
+import com.metrolist.shared.constants.HalftoneHapticsKey
+import com.metrolist.shared.constants.HalftoneHomeHeroKey
+import com.metrolist.shared.constants.HalftoneIntroKey
+import com.metrolist.shared.constants.HalftoneMosaicCoversKey
 import com.metrolist.shared.constants.HalftonePlayerKey
 import com.metrolist.shared.constants.HasNewUploadsKey
 import com.metrolist.shared.constants.HiddenHomeItemsJsonKey
@@ -245,6 +254,7 @@ import com.metrolist.shared.constants.SupportPromptLaunchesKey
 import com.metrolist.shared.constants.SwipeToRemoveFromQueueKey
 import com.metrolist.shared.constants.SwipeToRemoveSongKey
 import com.metrolist.shared.constants.SwipeToSongKey
+import com.metrolist.shared.constants.TasteRankingKey
 import com.metrolist.shared.constants.TealAppPasswordKey
 import com.metrolist.shared.constants.TealDidKey
 import com.metrolist.shared.constants.TealEnabledKey
@@ -827,7 +837,19 @@ class Settings(
     var halftonePlayer by preference(HalftonePlayerKey, true)
 
     // Colour of the last played cover, in ARGB; amber until something has played.
-    var halftoneAccent by preference(HalftoneAccentKey, 0xFFFFB000.toInt())
+    var halftoneAccent by preference(HalftoneAccentKey, 0xFFF08A00.toInt())
+
+    // Halftones look: each piece can be switched off on its own.
+    var halftoneIntro by preference(HalftoneIntroKey, true)
+    var halftoneEdgeGlow by preference(HalftoneEdgeGlowKey, true)
+    var halftoneAura by preference(HalftoneAuraKey, true)
+    var halftoneBassReactive by preference(HalftoneBassReactiveKey, true)
+    var halftoneDotScrubber by preference(HalftoneDotScrubberKey, true)
+    var halftoneMosaicCovers by preference(HalftoneMosaicCoversKey, true)
+    var halftoneHomeHero by preference(HalftoneHomeHeroKey, true)
+    var halftoneHaptics by preference(HalftoneHapticsKey, true)
+    var halftoneAccentFromCover by preference(HalftoneAccentFromCoverKey, true)
+    var tasteRanking by preference(TasteRankingKey, true)
     val useLocalHomeRecommendations: Boolean
         get() = classicRecommendations || !hasSupportedYouTubeAuthCookie(innerTubeCookie)
 

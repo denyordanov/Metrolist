@@ -829,7 +829,7 @@ internal class AndroidQueueCoordinator(
                     withContext(Dispatchers.IO) { GlobalYouTubeRepository.instance.continueRadioQueue(token) }
                 }
             },
-            rank = ::rankByTaste,
+            rank = { songs -> if (Settings.shared.tasteRanking) rankByTaste(songs) else varyRadioRecommendations(songs, classic = false) },
         )
 
     private suspend fun rankByTaste(songs: List<SongItem>): List<SongItem> =

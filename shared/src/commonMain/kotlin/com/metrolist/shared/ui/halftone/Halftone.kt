@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.metrolist.shared.playback.AudioLevels
+import com.metrolist.shared.settings.Settings
 import kotlinx.coroutines.isActive
 import kotlin.math.abs
 import kotlin.math.exp
@@ -48,11 +49,12 @@ internal class HalftoneMotion {
 @Composable
 internal fun rememberHalftoneMotion(active: Boolean): HalftoneMotion {
     val motion = remember { HalftoneMotion() }
-    DisposableEffect(active) {
-        AudioLevels.listening = active
+    val reactive = active && Settings.shared.halftoneBassReactive
+    DisposableEffect(reactive) {
+        AudioLevels.listening = reactive
         onDispose { AudioLevels.listening = false }
     }
-    LaunchedEffect(active) {
+    LaunchedEffect(active, reactive) {
         if (!active) {
             motion.bass = 0f
             return@LaunchedEffect
@@ -64,7 +66,7 @@ internal fun rememberHalftoneMotion(active: Boolean): HalftoneMotion {
                 if (start < 0) start = now
                 motion.seconds = (now - start) / 1_000_000_000f
             }
-            val target = AudioLevels.bass.pow(1.4f)
+            val target = if (reactive) AudioLevels.bass.pow(1.4f) else 0f
             // Fast attack, slow release, so kicks hit and then breathe out.
             smoothed += (target - smoothed) * if (target > smoothed) 0.5f else 0.08f
             motion.bass = smoothed
@@ -121,8 +123,8 @@ internal fun ImageBitmap.auraColor(): Color {
     return Color(cr.toFloat(), cg.toFloat(), cb.toFloat())
 }
 
-/** Amber: the accent when there is no cover to take a colour from. */
-internal val AuraFallback = Color(0xFFFFB000)
+/** Deep amber, like car indicator lights: the accent when there is no cover colour to use. */
+internal val AuraFallback = Color(0xFFF08A00)
 
 /**
  * Dots that radiate from the edges of the composable it is applied to, in [color],
@@ -135,7 +137,7 @@ internal fun Modifier.halftoneAura(
 ): Modifier =
     drawBehind {
         val alphaScale = visible().coerceIn(0f, 1f)
-        if (alphaScale <= 0f) return@drawBehind
+        if (alphaScale <= 0f || !Settings.shared.halftoneAura) return@drawBehind
         drawAura(motion.bass, motion.seconds, color(), alphaScale)
     }
 
@@ -269,3 +271,11 @@ internal fun DrawScope.drawEdgeGlow(
         size = Size(depth, size.height),
     )
 }
+
+/** The accent for a cover: its own colour, or amber when there is no cover or covers are not used for colour. */
+internal fun ImageBitmap?.halftoneAccent(): Color =
+    if (this == null || !Settings.shared.halftoneAccentFromCover) {
+        AuraFallback
+    } else {
+        runCatching { auraColor() }.getOrNull() ?: AuraFallback
+    }

@@ -44,6 +44,7 @@ import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.greeting_afternoon
 import com.metrolist.shared.generated.resources.greeting_evening
 import com.metrolist.shared.generated.resources.greeting_morning
+import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.ui.utils.toImageBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -141,7 +142,7 @@ internal fun HalftoneHomeHero(
                 }.getOrNull()
             }
     }
-    val auraTarget = remember(bitmap) { bitmap?.let { runCatching { it.auraColor() }.getOrNull() } ?: AuraFallback }
+    val auraTarget = remember(bitmap, Settings.shared.halftoneAccentFromCover) { bitmap.halftoneAccent() }
     val aura by animateColorAsState(auraTarget, tween(600))
     val motion = rememberHalftoneMotion(active = false)
     Column(
@@ -158,7 +159,7 @@ internal fun HalftoneHomeHero(
             Modifier
                 .fillMaxWidth()
                 .padding(top = 8.dp, bottom = 20.dp)
-                .aspectRatio(1.4f)
+                .aspectRatio(1.9f)
                 .halftoneAura(motion, { aura }, visible = { if (bitmap != null) 0.8f else 0f })
                 .clip(RoundedCornerShape(6.dp))
                 .background(HalftoneFaint),
@@ -179,7 +180,7 @@ internal fun HalftoneHomeHero(
             color = HalftoneInk,
             fontFamily = halftoneGrotesk(),
             fontWeight = FontWeight.Bold,
-            fontSize = 30.sp,
+            fontSize = 24.sp,
             lineHeight = 1.05.em,
             letterSpacing = (-0.02).em,
             maxLines = 2,

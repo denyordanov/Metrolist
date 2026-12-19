@@ -101,6 +101,7 @@ import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.display_density
 import com.metrolist.shared.generated.resources.filter_downloaded
 import com.metrolist.shared.generated.resources.filter_library
+import com.metrolist.shared.generated.resources.halftones_settings_open
 import com.metrolist.shared.generated.resources.library_albums_liked_empty
 import com.metrolist.shared.generated.resources.library_load_failed
 import com.metrolist.shared.generated.resources.liked
@@ -161,6 +162,7 @@ import com.metrolist.shared.ui.components.rememberItemPlayback
 import com.metrolist.shared.ui.halftone.HalftoneCollectionCover
 import com.metrolist.shared.ui.halftone.HalftoneDim
 import com.metrolist.shared.ui.halftone.HalftoneInk
+import com.metrolist.shared.ui.halftone.HalftoneSettingsDialog
 import com.metrolist.shared.ui.halftone.HalftoneTab
 import com.metrolist.shared.ui.halftone.LocalCollectionThumbnails
 import com.metrolist.shared.ui.halftone.halftoneGrotesk
@@ -993,6 +995,18 @@ private fun LibraryHeader(
                         },
                     )
                 }
+                var showHalftoneSettings by remember { mutableStateOf(false) }
+                FilledTonalIconButton(
+                    onClick = { showHalftoneSettings = true },
+                    modifier = Modifier.size(40.dp).tvFocusHighlight(CircleShape),
+                ) {
+                    Icon(
+                        MetrolistIcons.Outlined.Tune,
+                        contentDescription = stringResource(Res.string.halftones_settings_open),
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                if (showHalftoneSettings) HalftoneSettingsDialog(onDismiss = { showHalftoneSettings = false })
                 FilledTonalIconButton(
                     onClick = onSearchToggle,
                     modifier = Modifier.size(40.dp).tvFocusHighlight(CircleShape),
@@ -1123,7 +1137,7 @@ private fun AutoPlaylistItem(
     isGridView: Boolean,
     artworkModifier: Modifier,
 ) {
-    if (Settings.shared.halftonePlayer && Settings.shared.collectionCovers[playlist.type] == null) {
+    if (Settings.shared.halftonePlayer && Settings.shared.halftoneMosaicCovers && Settings.shared.collectionCovers[playlist.type] == null) {
         HalftoneAutoPlaylistCard(playlist, isGridView, artworkModifier)
         return
     }
@@ -1699,6 +1713,11 @@ private fun HalftoneLibraryHeader(
                 }
             }
             Spacer(Modifier.weight(1f))
+            var showSettings by remember { mutableStateOf(false) }
+            HalftoneToggleIcon(MetrolistIcons.Outlined.Tune, stringResource(Res.string.halftones_settings_open), selected = false) {
+                showSettings = true
+            }
+            if (showSettings) HalftoneSettingsDialog(onDismiss = { showSettings = false })
             HalftoneToggleIcon(
                 if (isSearchOpen) MetrolistIcons.Default.Close else MetrolistIcons.Default.Search,
                 text.search,

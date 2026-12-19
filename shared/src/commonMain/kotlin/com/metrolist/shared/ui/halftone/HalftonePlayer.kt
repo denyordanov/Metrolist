@@ -83,6 +83,7 @@ import com.metrolist.shared.generated.resources.queue
 import com.metrolist.shared.generated.resources.up_next
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.ui.haptics.HapticEvent
+import com.metrolist.shared.ui.haptics.MetrolistHaptics
 import com.metrolist.shared.ui.haptics.rememberMetrolistHaptics
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.utils.formatDuration
@@ -149,27 +150,27 @@ internal fun HalftonePlayer(
         onCollapse = onCollapse,
         onNavigateToArtist = onNavigateToArtist,
         onToggleLike = {
-            haptics.toggle(song?.isLiked != true)
+            if (Settings.shared.halftoneHaptics) haptics.toggle(song?.isLiked != true)
             onToggleLike()
         },
         onAddToPlaylist = {
-            haptics.perform(HapticEvent.PRESS)
+            haptics.press()
             onAddToPlaylist()
         },
         onShowLyrics = {
-            haptics.perform(HapticEvent.PRESS)
+            haptics.press()
             onShowLyrics()
         },
         onPrevious = {
-            haptics.perform(HapticEvent.PRESS)
+            haptics.press()
             viewModel.previous()
         },
         onPlayPause = {
-            haptics.perform(HapticEvent.PRESS)
+            haptics.press()
             viewModel.togglePlayPause()
         },
         onNext = {
-            haptics.perform(HapticEvent.PRESS)
+            haptics.press()
             viewModel.next()
         },
         onSeek = viewModel::seekToPosition,
@@ -222,14 +223,21 @@ internal fun HalftonePlayerLayout(
         forward = queueIndex > lastIndex
         lastIndex = queueIndex
     }
-    val auraTarget = remember(artwork) { artwork?.let { runCatching { it.auraColor() }.getOrNull() } ?: AuraFallback }
+    val auraTarget = remember(artwork, Settings.shared.halftoneAccentFromCover) { artwork.halftoneAccent() }
     val aura by animateColorAsState(auraTarget, tween(700), label = "HalftoneAura")
 
     Box(
         modifier
             .fillMaxSize()
             .background(Color.Black)
-            .drawBehind { drawEdgeGlow(aura, (0.12f + motion.bass * 0.88f) * reveal().coerceIn(0f, 1f)) },
+            .drawBehind {
+                if (Settings.shared.halftoneEdgeGlow) {
+                    drawEdgeGlow(
+                        aura,
+                        (0.12f + motion.bass * 0.88f) * reveal().coerceIn(0f, 1f),
+                    )
+                }
+            },
     ) {
         Column(
             Modifier
@@ -529,14 +537,20 @@ private fun Scrubber(
                     )
                 },
         ) {
-            drawDotWaveform(
-                levels = waveform,
-                fraction = fraction,
-                bass = motion.bass,
-                accent = accent,
-                played = HalftoneInk,
-                unplayed = HalftoneFaint,
-            )
+            if (!Settings.shared.halftoneDotScrubber) {
+                val y = size.height / 2
+                drawLine(HalftoneFaint, Offset(0f, y), Offset(size.width, y), strokeWidth = 2.dp.toPx())
+                drawLine(HalftoneInk, Offset(0f, y), Offset(size.width * fraction, y), strokeWidth = 2.dp.toPx())
+            } else {
+                drawDotWaveform(
+                    levels = waveform,
+                    fraction = fraction,
+                    bass = motion.bass,
+                    accent = accent,
+                    played = HalftoneInk,
+                    unplayed = HalftoneFaint,
+                )
+            }
             drawCircle(
                 HalftoneInk,
                 if (dragFraction !=
@@ -735,14 +749,14 @@ internal fun HalftoneLyrics(
     val haptics = rememberMetrolistHaptics()
     val grotesk = halftoneGrotesk()
     val mono = halftoneMono()
-    val auraTarget = remember(artwork) { artwork?.let { runCatching { it.auraColor() }.getOrNull() } ?: AuraFallback }
+    val auraTarget = remember(artwork, Settings.shared.halftoneAccentFromCover) { artwork.halftoneAccent() }
     val aura by animateColorAsState(auraTarget, tween(700), label = "HalftoneLyricsAura")
     val durationMs = uiState.duration.takeIf { it > 0 } ?: song?.duration ?: 0L
     Box(
         modifier
             .fillMaxSize()
             .background(Color.Black)
-            .drawBehind { drawEdgeGlow(aura, 0.12f + motion.bass * 0.88f) },
+            .drawBehind { if (Settings.shared.halftoneEdgeGlow) drawEdgeGlow(aura, 0.12f + motion.bass * 0.88f) },
     ) {
         Column(
             Modifier
@@ -808,7 +822,7 @@ internal fun HalftoneLyrics(
                         .clip(CircleShape)
                         .background(HalftoneInk)
                         .clickable {
-                            haptics.perform(HapticEvent.PRESS)
+                            haptics.press()
                             viewModel.togglePlayPause()
                         },
                     contentAlignment = Alignment.Center,
@@ -822,4 +836,8 @@ internal fun HalftoneLyrics(
             }
         }
     }
+}
+
+private fun MetrolistHaptics.press() {
+    if (Settings.shared.halftoneHaptics) perform(HapticEvent.PRESS)
 }

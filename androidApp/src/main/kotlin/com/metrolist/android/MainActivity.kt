@@ -84,6 +84,7 @@ import com.metrolist.shared.ui.LocalIsTv
 import com.metrolist.shared.ui.components.LocalDecorativeAnimationInterval
 import com.metrolist.shared.ui.components.LocalVisualWorkActive
 import com.metrolist.shared.ui.halftone.HalftoneIntro
+import com.metrolist.shared.ui.halftone.halftoneStartupAccent
 import com.metrolist.shared.ui.theme.appearanceDensity
 import com.metrolist.shared.youtube.playback.AndroidTokenProvider
 import com.metrolist.shared.youtube.playback.PlaybackNetworkStateStore
@@ -342,7 +343,9 @@ class MainActivity : ComponentActivity() {
             ) {
                 val app = application as App
                 var onboardingComplete by remember { mutableStateOf(app.onboardingManager.isComplete) }
-                var showIntro by rememberSaveable { mutableStateOf(coldStart && Settings.shared.halftonePlayer) }
+                var showIntro by rememberSaveable {
+                    mutableStateOf(coldStart && Settings.shared.halftonePlayer && Settings.shared.halftoneIntro)
+                }
                 Box(Modifier.fillMaxSize().onGloballyPositioned { startupPresentation.contentLaidOut = true }) {
                     if (onboardingComplete) {
                         MetrolistApp(
@@ -381,7 +384,7 @@ class MainActivity : ComponentActivity() {
                     }
                     if (showIntro) {
                         HalftoneIntro(
-                            accent = Color(Settings.shared.halftoneAccent),
+                            accent = halftoneStartupAccent(),
                             start = splashDone.value,
                             onFinished = { showIntro = false },
                         )

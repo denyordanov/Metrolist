@@ -17,6 +17,37 @@
     <string name="greeting_morning">Good morning</string>
     <string name="greeting_afternoon">Good afternoon</string>
     <string name="greeting_evening">Good evening</string>
+    <string name="halftones_settings">Halftones</string>
+    <string name="halftones_settings_open">Halftones settings</string>
+    <string name="halftones_settings_kicker">Your setup</string>
+    <string name="hs_section_look">Look</string>
+    <string name="hs_section_motion">Motion</string>
+    <string name="hs_section_player">Player</string>
+    <string name="hs_section_library">Home and library</string>
+    <string name="hs_section_feel">Feel</string>
+    <string name="hs_section_music">Recommendations</string>
+    <string name="hs_look_title">Halftones design</string>
+    <string name="hs_look_desc">Black theme, line icons, Onest type and the new player. Off brings back the original look.</string>
+    <string name="hs_accent_title">Colour from covers</string>
+    <string name="hs_accent_desc">Glow and dots take the colour of the song. Off keeps everything amber.</string>
+    <string name="hs_intro_title">Opening animation</string>
+    <string name="hs_intro_desc">The dot halo around the logo when the app starts.</string>
+    <string name="hs_bass_title">Dots react to music</string>
+    <string name="hs_bass_desc">The aura, the waveform and the glow pulse with the bass.</string>
+    <string name="hs_edge_title">Edge glow</string>
+    <string name="hs_edge_desc">Soft light along the screen edges in the player and the lyrics.</string>
+    <string name="hs_aura_title">Cover aura</string>
+    <string name="hs_aura_desc">Dots radiating around the cover in the player and on Home.</string>
+    <string name="hs_scrubber_title">Dot waveform</string>
+    <string name="hs_scrubber_desc">Progress drawn as columns of dots. Off shows a plain line.</string>
+    <string name="hs_hero_title">Big cover on Home</string>
+    <string name="hs_hero_desc">Opens Home with one large cover.</string>
+    <string name="hs_mosaic_title">Dot mosaic covers</string>
+    <string name="hs_mosaic_desc">Liked, Downloaded and the other collections built from their songs\' covers.</string>
+    <string name="hs_haptics_title">Vibration</string>
+    <string name="hs_haptics_desc">A light tap on play, skip and like.</string>
+    <string name="hs_taste_title">Smarter radio</string>
+    <string name="hs_taste_desc">Ranks radio and autoplay by what you play to the end and what you skip.</string>
     <!-- Translators: Label for offline mode in the app-wide dialogs. -->
     <string name="offline_mode">Offline mode</string>
     <!-- Translators: Label for songs in the multiple app screens. -->
