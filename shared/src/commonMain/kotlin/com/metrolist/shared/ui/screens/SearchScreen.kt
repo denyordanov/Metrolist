@@ -84,8 +84,10 @@ import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.model.YTItem
 import com.metrolist.shared.playback.fromPlaylist
 import com.metrolist.shared.settings.BlockedContent
+import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.ui.LocalIsTv
 import com.metrolist.shared.ui.components.DropdownMenu
+import com.metrolist.shared.ui.halftone.HalftoneSearchField
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.ui.menu.loadMediaItemSongs
 import com.metrolist.shared.ui.navigation.AdaptiveWidthBreakpoint
@@ -305,6 +307,23 @@ fun SearchBar(
         contentAlignment = Alignment.Center,
     ) {
         val isWide = maxWidth > 480.dp
+
+        if (Settings.shared.halftonePlayer && !isTv) {
+            HalftoneSearchField(
+                state = textFieldState,
+                placeholder = placeholder,
+                isQuerySubmitted = isQuerySubmitted,
+                focusRequester = focusRequester,
+                onSearch = submitSearch,
+                onBack = onBack,
+                onClear = onClear,
+                onMicrophoneClick = onMicrophoneClick,
+                backLabel = backLabel,
+                clearLabel = clearLabel,
+                microphoneLabel = microphoneContentDescription,
+            )
+            return@BoxWithConstraints
+        }
 
         if (!isWide && !isTv) {
             val searchBarColors =

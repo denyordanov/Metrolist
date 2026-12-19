@@ -33,9 +33,11 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -81,6 +83,7 @@ import com.metrolist.shared.state.applyContentRegion
 import com.metrolist.shared.ui.LocalIsTv
 import com.metrolist.shared.ui.components.LocalDecorativeAnimationInterval
 import com.metrolist.shared.ui.components.LocalVisualWorkActive
+import com.metrolist.shared.ui.halftone.HalftoneIntro
 import com.metrolist.shared.ui.theme.appearanceDensity
 import com.metrolist.shared.youtube.playback.AndroidTokenProvider
 import com.metrolist.shared.youtube.playback.PlaybackNetworkStateStore
@@ -146,6 +149,10 @@ class MainActivity : ComponentActivity() {
 
     // Startup tracing must work before the debug Timber tree is installed.
     @SuppressLint("LogNotTimber")
+    // Set once the system splash lets go, so the halftone intro can start its clock.
+    private val splashDone = mutableStateOf(false)
+    private var coldStart = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         val app = application as App
         val recovery = app.recovery
@@ -162,6 +169,7 @@ class MainActivity : ComponentActivity() {
                 val keep = startupPresentation.keepSplash(now, app.startup.isReady, recovery.isRecovering, app.restoringBackup)
                 if (!keep && !splashReleased) {
                     splashReleased = true
+                    splashDone.value = true
                     endStartupTrace()
                     Log.i(
                         "MetrolistStartup",
@@ -174,6 +182,7 @@ class MainActivity : ComponentActivity() {
             }
         } catch (error: Throwable) {
             recovery.capture(error)
+            splashDone.value = true
         }
         super.onCreate(savedInstanceState)
         lifecycleScope.launch {
@@ -194,6 +203,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun initializeActivity(savedInstanceState: Bundle?) {
+        coldStart = savedInstanceState == null
         val app = application as App
         val waitingForRestore = app.restoringBackup
 
@@ -332,6 +342,7 @@ class MainActivity : ComponentActivity() {
             ) {
                 val app = application as App
                 var onboardingComplete by remember { mutableStateOf(app.onboardingManager.isComplete) }
+                var showIntro by rememberSaveable { mutableStateOf(coldStart && Settings.shared.halftonePlayer) }
                 Box(Modifier.fillMaxSize().onGloballyPositioned { startupPresentation.contentLaidOut = true }) {
                     if (onboardingComplete) {
                         MetrolistApp(
@@ -367,6 +378,13 @@ class MainActivity : ComponentActivity() {
                                 )
                             }
                         }
+                    }
+                    if (showIntro) {
+                        HalftoneIntro(
+                            accent = Color(Settings.shared.halftoneAccent),
+                            start = splashDone.value,
+                            onFinished = { showIntro = false },
+                        )
                     }
                 }
             }

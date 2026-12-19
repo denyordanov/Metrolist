@@ -47,6 +47,7 @@ import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -57,10 +58,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -78,6 +81,7 @@ import com.metrolist.shared.generated.resources.add_to_playlist
 import com.metrolist.shared.generated.resources.lyrics
 import com.metrolist.shared.generated.resources.queue
 import com.metrolist.shared.generated.resources.up_next
+import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.ui.haptics.HapticEvent
 import com.metrolist.shared.ui.haptics.rememberMetrolistHaptics
 import com.metrolist.shared.ui.icons.MetrolistIcons
@@ -115,6 +119,10 @@ internal fun HalftonePlayer(
     val song = uiState.currentSong
     val motion = rememberHalftoneMotion(active)
     val haptics = rememberMetrolistHaptics()
+    // Remember the cover colour so the next app start lights up in it.
+    LaunchedEffect(artwork) {
+        artwork?.let { bitmap -> runCatching { bitmap.auraColor() }.getOrNull() }?.let { Settings.shared.halftoneAccent = it.toArgb() }
+    }
     HalftonePlayerLayout(
         track =
             song?.let {
@@ -217,7 +225,12 @@ internal fun HalftonePlayerLayout(
     val auraTarget = remember(artwork) { artwork?.let { runCatching { it.auraColor() }.getOrNull() } ?: AuraFallback }
     val aura by animateColorAsState(auraTarget, tween(700), label = "HalftoneAura")
 
-    Box(modifier.fillMaxSize().background(Color.Black)) {
+    Box(
+        modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .drawBehind { drawEdgeGlow(aura, (0.12f + motion.bass * 0.88f) * reveal().coerceIn(0f, 1f)) },
+    ) {
         Column(
             Modifier
                 .fillMaxSize()
@@ -698,3 +711,115 @@ internal fun HalftoneQueueHandle(
 }
 
 internal val HalftoneQueueHandleHeight = 56.dp
+
+/**
+ * Lyrics in the halftone look: black with the cover-coloured edge glow, a compact song header,
+ * the synced lyrics in the middle and the dotted scrubber with play and pause at the bottom.
+ */
+@Composable
+internal fun HalftoneLyrics(
+    viewModel: PlayerViewModel,
+    artwork: ImageBitmap?,
+    active: Boolean,
+    isPlaying: Boolean,
+    isLoading: Boolean,
+    bottomPadding: Dp,
+    onClose: () -> Unit,
+    lyrics: @Composable (Modifier) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val uiState by viewModel.uiState.collectAsState()
+    val position by viewModel.currentPosition.collectAsState()
+    val song = uiState.currentSong
+    val motion = rememberHalftoneMotion(active)
+    val haptics = rememberMetrolistHaptics()
+    val grotesk = halftoneGrotesk()
+    val mono = halftoneMono()
+    val auraTarget = remember(artwork) { artwork?.let { runCatching { it.auraColor() }.getOrNull() } ?: AuraFallback }
+    val aura by animateColorAsState(auraTarget, tween(700), label = "HalftoneLyricsAura")
+    val durationMs = uiState.duration.takeIf { it > 0 } ?: song?.duration ?: 0L
+    Box(
+        modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .drawBehind { drawEdgeGlow(aura, 0.12f + motion.bass * 0.88f) },
+    ) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(top = 4.dp, bottom = bottomPadding),
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(64.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RailButton(MetrolistIcons.Rounded.KeyboardArrowDown, HalftoneInk, 26.dp, null, onClose)
+                Spacer(Modifier.width(8.dp))
+                Box(Modifier.size(40.dp).clip(RoundedCornerShape(4.dp)).background(HalftoneFaint)) {
+                    artwork?.let { Image(it, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        song?.title.orEmpty(),
+                        color = HalftoneInk,
+                        fontFamily = grotesk,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        song
+                            ?.artists
+                            ?.joinToString(", ") { it.name }
+                            .orEmpty()
+                            .uppercase(),
+                        color = HalftoneDim,
+                        fontFamily = mono,
+                        fontSize = 10.sp,
+                        letterSpacing = 1.2.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            lyrics(Modifier.weight(1f).fillMaxWidth())
+            Row(
+                Modifier.fillMaxWidth().padding(start = 24.dp, end = 16.dp, top = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.weight(1f)) {
+                    Scrubber(
+                        songId = song?.id.orEmpty(),
+                        positionMs = { position },
+                        durationMs = durationMs,
+                        motion = motion,
+                        accent = aura,
+                        mono = mono,
+                        onSeek = viewModel::seekToPosition,
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Box(
+                    Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(HalftoneInk)
+                        .clickable {
+                            haptics.perform(HapticEvent.PRESS)
+                            viewModel.togglePlayPause()
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    when {
+                        isLoading -> HalftoneLoader(motion = motion, color = Color.Black, modifier = Modifier.size(24.dp, 8.dp))
+                        isPlaying -> Icon(MetrolistIcons.Rounded.Pause, null, tint = Color.Black, modifier = Modifier.size(22.dp))
+                        else -> Icon(MetrolistIcons.Rounded.PlayArrow, null, tint = Color.Black, modifier = Modifier.size(22.dp))
+                    }
+                }
+            }
+        }
+    }
+}

@@ -91,6 +91,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
@@ -146,6 +147,8 @@ import com.metrolist.shared.ui.components.images.AsyncImage
 import com.metrolist.shared.ui.components.isHiddenByAiLabel
 import com.metrolist.shared.ui.components.squareArtworkSlot
 import com.metrolist.shared.ui.components.visibleRecommendations
+import com.metrolist.shared.ui.halftone.HalftoneDim
+import com.metrolist.shared.ui.halftone.halftoneCaptionStyle
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.ui.icons.SongStatusIcons
 import com.metrolist.shared.ui.localizedYouTubeRequestError
@@ -970,6 +973,10 @@ private fun searchListItemShape(
     itemCount: Int,
 ): RoundedCornerShape =
     when {
+        Settings.shared.halftonePlayer -> {
+            RoundedCornerShape(4.dp)
+        }
+
         itemCount == 1 -> {
             RoundedCornerShape(ComponentShapes.SearchExteriorCornerRadius)
         }
@@ -2179,6 +2186,16 @@ private fun SectionHeader(
     modifier: Modifier = Modifier,
     isWide: Boolean = false,
 ) {
+    if (Settings.shared.halftonePlayer) {
+        Text(
+            text = title.uppercase(),
+            style = halftoneCaptionStyle().copy(fontSize = 12.sp, letterSpacing = 2.sp),
+            color = HalftoneDim,
+            maxLines = 1,
+            modifier = modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 10.dp),
+        )
+        return
+    }
     val titleStyle = MaterialTheme.typography.headlineMediumEmphasized
     val rowHeight = 64.dp
 

@@ -261,6 +261,7 @@ import com.metrolist.shared.ui.components.rememberBottomSheetState
 import com.metrolist.shared.ui.components.rememberTrackMarquee
 import com.metrolist.shared.ui.components.sheetBackContent
 import com.metrolist.shared.ui.components.usesAdaptiveMonochromePlayerControls
+import com.metrolist.shared.ui.halftone.HalftoneLyrics
 import com.metrolist.shared.ui.halftone.HalftonePlayer
 import com.metrolist.shared.ui.halftone.HalftoneQueueHandle
 import com.metrolist.shared.ui.halftone.HalftoneQueueHandleHeight
@@ -1423,7 +1424,7 @@ fun PlayerScreen(
             // Without the TV drag handle, the bottom controls with the moved actions fit the plain peek height.
             val usesCompactQueuePeek = playerActionsAtBottom && !isTv
             val useHalftonePlayer =
-                Settings.shared.halftonePlayer && !isTv && !useLandscapeLayout && !uiState.isLyricsVisible && !shouldPresentMusicVideo
+                Settings.shared.halftonePlayer && !isTv && !useLandscapeLayout && !shouldPresentMusicVideo
             val queueCollapsedBound =
                 when {
                     useLandscapeLayout -> 0.dp
@@ -2041,6 +2042,32 @@ fun PlayerScreen(
                                     overlayControls = landscapeOverlayControls,
                                 )
                             }
+                        } else if (useHalftonePlayer && uiState.isLyricsVisible) {
+                            HalftoneLyrics(
+                                viewModel = viewModel,
+                                artwork = trackPresentation.artwork.bitmap,
+                                active = playerContentState.isActive,
+                                isPlaying = isPlaying,
+                                isLoading = isPlaybackLoading,
+                                bottomPadding = HalftoneQueueHandleHeight,
+                                onClose = { viewModel.setLyricsVisible(false) },
+                                lyrics = { lyricsModifier ->
+                                    LyricsViewWithPosition(
+                                        viewModel = viewModel,
+                                        lyrics = uiState.lyrics,
+                                        songwriters = uiState.lyricsSongwriters,
+                                        agents = uiState.lyricsAgents,
+                                        provider = uiState.lyricsProvider,
+                                        timingOffsetMs = uiState.lyricsOffsetMs,
+                                        onSeek = viewModel::seekToPosition,
+                                        isLoading = uiState.isLyricsLoading,
+                                        textColor = Color.White,
+                                        isCasting = castState.isConnected,
+                                        isBuffering = castState.isBuffering,
+                                        modifier = lyricsModifier,
+                                    )
+                                },
+                            )
                         } else if (useHalftonePlayer) {
                             HalftonePlayer(
                                 viewModel = viewModel,

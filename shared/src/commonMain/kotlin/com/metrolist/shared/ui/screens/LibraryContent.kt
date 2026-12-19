@@ -161,6 +161,7 @@ import com.metrolist.shared.ui.components.rememberItemPlayback
 import com.metrolist.shared.ui.halftone.HalftoneCollectionCover
 import com.metrolist.shared.ui.halftone.HalftoneDim
 import com.metrolist.shared.ui.halftone.HalftoneInk
+import com.metrolist.shared.ui.halftone.HalftoneTab
 import com.metrolist.shared.ui.halftone.LocalCollectionThumbnails
 import com.metrolist.shared.ui.halftone.halftoneGrotesk
 import com.metrolist.shared.ui.halftone.halftoneMono
@@ -1707,41 +1708,6 @@ private fun HalftoneLibraryHeader(
             HalftoneToggleIcon(MetrolistIcons.AutoMirrored.Outlined.List, text.list, selected = !isGridView) { onGridViewChange(false) }
             HalftoneToggleIcon(MetrolistIcons.Default.GridView, text.grid, selected = isGridView) { onGridViewChange(true) }
         }
-    }
-}
-
-@Composable
-private fun HalftoneTab(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    small: Boolean = false,
-) {
-    val color by animateColorAsState(if (selected) HalftoneInk else HalftoneDim)
-    val dot by animateFloatAsState(if (selected) 1f else 0f, spring(dampingRatio = 0.5f))
-    Column(
-        Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(
-            label,
-            color = color,
-            fontFamily = halftoneGrotesk(),
-            fontWeight = if (small) FontWeight.Medium else FontWeight.SemiBold,
-            fontSize = if (small) 15.sp else 20.sp,
-            maxLines = 1,
-        )
-        Spacer(Modifier.height(4.dp))
-        Box(
-            Modifier
-                .size(5.dp)
-                .graphicsLayer {
-                    scaleX = dot
-                    scaleY = dot
-                    alpha = dot
-                }.clip(CircleShape)
-                .background(HalftoneInk),
-        )
     }
 }
 

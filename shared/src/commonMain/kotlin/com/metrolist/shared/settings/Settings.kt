@@ -115,6 +115,7 @@ import com.metrolist.shared.constants.GitHubNTransformConfigUrlKey
 import com.metrolist.shared.constants.GitHubNTransformEnabledKey
 import com.metrolist.shared.constants.GlobalLyricsOffsetMsKey
 import com.metrolist.shared.constants.GridItemSizeKey
+import com.metrolist.shared.constants.HalftoneAccentKey
 import com.metrolist.shared.constants.HalftonePlayerKey
 import com.metrolist.shared.constants.HasNewUploadsKey
 import com.metrolist.shared.constants.HiddenHomeItemsJsonKey
@@ -824,6 +825,9 @@ class Settings(
     var autoLoadMore by preference(true)
     var classicRecommendations by preference(ClassicRecommendationsKey, false)
     var halftonePlayer by preference(HalftonePlayerKey, true)
+
+    // Colour of the last played cover, in ARGB; amber until something has played.
+    var halftoneAccent by preference(HalftoneAccentKey, 0xFFFFB000.toInt())
     val useLocalHomeRecommendations: Boolean
         get() = classicRecommendations || !hasSupportedYouTubeAuthCookie(innerTubeCookie)
 

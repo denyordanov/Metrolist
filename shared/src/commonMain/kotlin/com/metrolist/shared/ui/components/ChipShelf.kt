@@ -31,6 +31,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.chip_content_description
+import com.metrolist.shared.settings.Settings
+import com.metrolist.shared.ui.halftone.HalftoneTab
 import com.metrolist.shared.ui.tv.tvFocusHighlight
 import com.metrolist.shared.ui.utils.carouselScroll
 import org.jetbrains.compose.resources.stringResource
@@ -65,7 +67,7 @@ fun <T> ChipShelf(
                 .carouselScroll(scrollState)
                 .horizontalScroll(scrollState)
                 .padding(contentPadding),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (Settings.shared.halftonePlayer) 20.dp else 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         leadingContent?.invoke()
@@ -108,6 +110,25 @@ private fun ShelfChip(
 ) {
     val containerHeight = ButtonDefaults.ExtraSmallContainerHeight
     val chipDescription = stringResource(Res.string.chip_content_description, text)
+    if (Settings.shared.halftonePlayer) {
+        HalftoneTab(
+            label = text,
+            selected = selected,
+            onClick = onClick,
+            small = true,
+            modifier =
+                Modifier.clearAndSetSemantics {
+                    contentDescription = chipDescription
+                    role = Role.Button
+                    this.selected = selected
+                    onClick {
+                        onClick()
+                        true
+                    }
+                },
+        )
+        return
+    }
     ExpressiveFilterChip(
         selected = selected,
         onClick = onClick,

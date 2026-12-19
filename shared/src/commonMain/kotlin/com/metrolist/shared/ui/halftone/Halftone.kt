@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
@@ -120,7 +121,8 @@ internal fun ImageBitmap.auraColor(): Color {
     return Color(cr.toFloat(), cg.toFloat(), cb.toFloat())
 }
 
-internal val AuraFallback = Color(0xFFE8E8E8)
+/** Amber: the accent when there is no cover to take a colour from. */
+internal val AuraFallback = Color(0xFFFFB000)
 
 /**
  * Dots that radiate from the edges of the composable it is applied to, in [color],
@@ -240,4 +242,30 @@ internal fun HalftoneLoader(
             drawCircle(color, maxRadius * (0.35f + 0.65f * phase), Offset(gap * (i + 0.5f), size.height / 2f))
         }
     }
+}
+
+/**
+ * A soft glow along the four screen edges in [color]. [strength] runs 0..1 and widens and
+ * brightens the glow, so feeding it the bass makes the edges breathe with the music.
+ */
+internal fun DrawScope.drawEdgeGlow(
+    color: Color,
+    strength: Float,
+) {
+    if (strength <= 0f) return
+    val depth = (18.dp.toPx() + 46.dp.toPx() * strength)
+    val edge = color.copy(alpha = (0.18f + 0.55f * strength).coerceIn(0f, 0.85f))
+    val clear = color.copy(alpha = 0f)
+    drawRect(Brush.verticalGradient(listOf(edge, clear), startY = 0f, endY = depth), size = Size(size.width, depth))
+    drawRect(
+        Brush.verticalGradient(listOf(clear, edge), startY = size.height - depth, endY = size.height),
+        topLeft = Offset(0f, size.height - depth),
+        size = Size(size.width, depth),
+    )
+    drawRect(Brush.horizontalGradient(listOf(edge, clear), startX = 0f, endX = depth), size = Size(depth, size.height))
+    drawRect(
+        Brush.horizontalGradient(listOf(clear, edge), startX = size.width - depth, endX = size.width),
+        topLeft = Offset(size.width - depth, 0f),
+        size = Size(depth, size.height),
+    )
 }
